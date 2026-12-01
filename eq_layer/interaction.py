@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .affect import CORRECTION_MARKERS
+from .i18n import CORRECTION_MARKERS
 from .textnorm import normalise_plain as _normalise
 
 

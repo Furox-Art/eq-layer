@@ -175,6 +175,18 @@ caution on the English data.
 
 ## Intent is a control signal, not mind-reading
 
+### Optional transformer intent backend
+
+`TransformerIntent` is an opt-in adapter that replaces the TF-IDF features with
+HuggingFace sentence embeddings. Install the optional dependencies with
+`pip install "eq-layer[transformers]"` (Torch, Transformers and scikit-learn),
+then either call `TransformerIntent.from_bundled()` directly or pass a fitted
+instance to `FullEQPipeline(tracker=..., intent=..., selector=...)`. The adapter
+implements the same `infer` and `reconcile_with_dialogue_evidence` contract as
+`TrainedIntent`, so the pipeline applies the same dialogue-evidence fusion. The
+CLI does not expose this backend; `FullEQPipeline.load` keeps using
+`TrainedIntent` unless the caller constructs the pipeline explicitly.
+
 The default intent path is now learned rather than keyword-selected.
 `TrainedIntent` fits a balanced logistic-regression classifier over combined
 word and character TF-IDF features. The bundled corpus currently contains
