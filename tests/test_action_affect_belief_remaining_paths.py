@@ -87,6 +87,18 @@ def test_affect_empty_turn_and_high_arousal_run_are_independent():
     assert not obj._demand_pattern(["Yap!", "Yap!"])
 
 
+def test_affect_tolerates_messages_without_content():
+    affect = HeuristicAffect().infer(
+        [
+            {"role": "user"},
+            {"role": "assistant", "content": "Hi"},
+            {"role": "user", "content": "Devam et"},
+        ]
+    )
+    assert affect.subtext == "statement"
+    assert HeuristicAffect()._recent_user_turns([{"role": "user"}]) == [""]
+
+
 def test_belief_preserves_unknown_and_rejects_unsupported_intent():
     with pytest.raises(ValueError, match="Unsupported intent labels"):
         IntentBelief.from_mapping({"unrecognized": 1.0})
@@ -111,3 +123,23 @@ def test_selector_explicit_override_is_audited():
     result = chooser.select(state)
     assert result.policy.name == "hold"
     assert result.rationale == "override:hold"
+
+
+def test_constraint_markers_match_whole_words_only():
+    assert intent("internet hızı düşük").constraints == ()
+    assert "direct" in intent("net bir cevap ver").constraints
+    assert "brief" in intent("bunu kısaca anlat").constraints
+
+
+def test_selector_unknown_override_names_are_explicit_errors():
+    state = AffectState(
+        valence=0,
+        arousal=0,
+        escalation_delta=0,
+        stance="unknown",
+        subtext="statement",
+        turn_index=0,
+    )
+    chooser = Selector(overrides={"statement": "no_such_policy"})
+    with pytest.raises(ValueError, match="Unknown policy override 'no_such_policy'"):
+        chooser.select(state)

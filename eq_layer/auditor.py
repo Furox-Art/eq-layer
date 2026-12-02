@@ -130,7 +130,7 @@ class ResponseAuditor:
             )
 
         clarification_required = (
-            context.task_move in {"clarify_goal", "clarify_correction"}
+            context.task_move in {"clarify_goal", "clarify_correction", "clarify_reference"}
             or context.repair_move in {"clarify_goal", "clarify_one"}
         )
         if clarification_required and question_count == 0:
@@ -210,7 +210,12 @@ class ResponseAuditor:
 
         if (
             context.repair_active
-            and context.repair_move in {"repair_targeted", "stop_restatement_and_repair"}
+            and context.repair_move in {
+                "repair_targeted",
+                "apply_correction",
+                "stop_restatement_and_apply_correction",
+                "stop_restatement_and_repair",
+            }
             and repeat_similarity >= 0.80
         ):
             issues.append(

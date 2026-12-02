@@ -264,7 +264,12 @@ class Selector:
     def select(self, state: AffectState, intent: IntentState | None = None) -> Selection:
         forced = self.overrides.get(state.subtext)
         if forced:
-            return Selection(policy=REGISTRY[forced], state=state, intent=intent, rationale=f"override:{forced}")
+            forced_policy = REGISTRY.get(forced)
+            if forced_policy is None:
+                raise ValueError(
+                    f"Unknown policy override {forced!r} for subtext {state.subtext!r}."
+                )
+            return Selection(policy=forced_policy, state=state, intent=intent, rationale=f"override:{forced}")
 
         applicable = [p for p in POLICIES if p.applies(state, intent)]
         if not applicable:
