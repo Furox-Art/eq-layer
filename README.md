@@ -1,5 +1,8 @@
 # eq-layer
 
+[![npm version](https://img.shields.io/npm/v/eq-layer.svg)](https://www.npmjs.com/package/eq-layer)
+[![PyPI](https://img.shields.io/pypi/v/eq-layer.svg)](https://pypi.org/project/eq-layer/)
+
 A control layer that gives an LLM an explicit, inspectable *decision* about how to speak before it speaks — compiled into structured prompt instructions, rather than a vague ask to be more empathetic.
 
 ## Why this exists
