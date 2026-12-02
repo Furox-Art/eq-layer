@@ -46,6 +46,7 @@ VAGUE_FORMS = (
 
 CONSTRAINT_MARKERS = (
     ("kısa", "brief"),
+    ("kısaca", "brief"),
     ("net", "direct"),
     ("sadece", "scope_limited"),
     ("detaylı", "detailed"),
