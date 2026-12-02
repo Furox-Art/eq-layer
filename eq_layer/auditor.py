@@ -210,7 +210,12 @@ class ResponseAuditor:
 
         if (
             context.repair_active
-            and context.repair_move in {"repair_targeted", "stop_restatement_and_repair"}
+            and context.repair_move in {
+                "repair_targeted",
+                "apply_correction",
+                "stop_restatement_and_apply_correction",
+                "stop_restatement_and_repair",
+            }
             and repeat_similarity >= 0.80
         ):
             issues.append(
