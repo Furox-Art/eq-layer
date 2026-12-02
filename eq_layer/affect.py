@@ -56,7 +56,7 @@ class HeuristicAffect:
     # --- structural signals ----------------------------------------------
 
     def _recent_user_turns(self, messages: list[dict], n: int = 4) -> list[str]:
-        turns = [m["content"] for m in messages if m.get("role") == "user"]
+        turns = [m.get("content", "") for m in messages if m.get("role") == "user"]
         return turns[-n:]
 
     def _escalating(self, user_turns: list[str]) -> bool:
@@ -131,7 +131,7 @@ class HeuristicAffect:
         annotated: dict | None = None,
     ) -> AffectState:
         annotated = annotated or {}
-        user_turns = [m["content"] for m in messages if m.get("role") == "user"]
+        user_turns = [m.get("content", "") for m in messages if m.get("role") == "user"]
 
         history = self._history(user_turns)
         current = user_turns[-1] if user_turns else ""

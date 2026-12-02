@@ -87,6 +87,18 @@ def test_affect_empty_turn_and_high_arousal_run_are_independent():
     assert not obj._demand_pattern(["Yap!", "Yap!"])
 
 
+def test_affect_tolerates_messages_without_content():
+    affect = HeuristicAffect().infer(
+        [
+            {"role": "user"},
+            {"role": "assistant", "content": "Hi"},
+            {"role": "user", "content": "Devam et"},
+        ]
+    )
+    assert affect.subtext == "statement"
+    assert HeuristicAffect()._recent_user_turns([{"role": "user"}]) == [""]
+
+
 def test_belief_preserves_unknown_and_rejects_unsupported_intent():
     with pytest.raises(ValueError, match="Unsupported intent labels"):
         IntentBelief.from_mapping({"unrecognized": 1.0})
