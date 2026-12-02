@@ -151,6 +151,6 @@ class HeuristicIntent:
     def _constraints(self, text: str) -> tuple[str, ...]:
         found = []
         for marker, constraint in CONSTRAINT_MARKERS:
-            if marker in text and constraint not in found:
+            if re.search(rf"(?<!\w){re.escape(marker)}(?!\w)", text) and constraint not in found:
                 found.append(constraint)
         return tuple(found)

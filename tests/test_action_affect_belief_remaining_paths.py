@@ -125,6 +125,11 @@ def test_selector_explicit_override_is_audited():
     assert result.rationale == "override:hold"
 
 
+def test_constraint_markers_match_whole_words_only():
+    assert intent("internet hızı düşük").constraints == ()
+    assert "direct" in intent("net bir cevap ver").constraints
+
+
 def test_selector_unknown_override_names_are_explicit_errors():
     state = AffectState(
         valence=0,
