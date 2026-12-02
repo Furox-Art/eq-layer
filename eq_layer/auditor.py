@@ -130,7 +130,7 @@ class ResponseAuditor:
             )
 
         clarification_required = (
-            context.task_move in {"clarify_goal", "clarify_correction"}
+            context.task_move in {"clarify_goal", "clarify_correction", "clarify_reference"}
             or context.repair_move in {"clarify_goal", "clarify_one"}
         )
         if clarification_required and question_count == 0:

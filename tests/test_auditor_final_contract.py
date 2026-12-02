@@ -40,6 +40,7 @@ def test_required_clarification_cannot_be_skipped():
         {"task_move": "clarify_goal"},
         {"repair_move": "clarify_one"},
         {"task_move": "clarify_correction"},
+        {"task_move": "clarify_reference"},
     ]:
         result = ResponseAuditor().audit("No question here.", context(**attr))
         assert "missing_required_clarification" in codes(result)
