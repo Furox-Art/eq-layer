@@ -123,3 +123,17 @@ def test_selector_explicit_override_is_audited():
     result = chooser.select(state)
     assert result.policy.name == "hold"
     assert result.rationale == "override:hold"
+
+
+def test_selector_unknown_override_names_are_explicit_errors():
+    state = AffectState(
+        valence=0,
+        arousal=0,
+        escalation_delta=0,
+        stance="unknown",
+        subtext="statement",
+        turn_index=0,
+    )
+    chooser = Selector(overrides={"statement": "no_such_policy"})
+    with pytest.raises(ValueError, match="Unknown policy override 'no_such_policy'"):
+        chooser.select(state)
