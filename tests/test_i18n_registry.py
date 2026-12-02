@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from eq_layer import i18n
-from eq_layer.i18n import get_lexicon, SUPPORTED_LANGUAGES
+from eq_layer.i18n import SUPPORTED_LANGUAGES, get_lexicon
 
 
 def test_supported_languages() -> None:

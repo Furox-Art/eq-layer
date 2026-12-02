@@ -197,7 +197,7 @@ class _FakeModel:
 def _fake_torch() -> SimpleNamespace:
     return SimpleNamespace(
         cuda=SimpleNamespace(is_available=lambda: False),
-        no_grad=lambda: nullcontext(),
+        no_grad=nullcontext,
         sum=lambda tensor, dim: tensor.sum(dim),
         clamp=lambda tensor, min: _FakeTensor(np.maximum(tensor.array, min)),
     )

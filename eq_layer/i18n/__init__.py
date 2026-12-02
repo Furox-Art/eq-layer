@@ -2,9 +2,36 @@
 
 from __future__ import annotations
 
+import sys
 from types import ModuleType
 
 from . import en, ru, tr
+
+__all__ = [
+    "ABSOLUTE_PRIVACY_PROMISES",
+    "ACTION_MARKERS",
+    "ASSISTANT_OFFER_MARKERS",
+    "CONSTRAINT_MARKERS",
+    "CONTINUE_FORMS",
+    "CORRECTION_MARKERS",
+    "DISCLOSURE_MARKERS",
+    "ESCALATION_MARKERS",
+    "EXECUTE_REFERENCE_FORMS",
+    "EXPLANATION_MARKERS",
+    "GENERIC_PHRASES",
+    "QUESTION_OPENERS",
+    "REVISE_REFERENCE_FORMS",
+    "SOFTENERS",
+    "STATUS_MARKERS",
+    "STANCE_ADMISSIONS",
+    "SUPPORTED_LANGUAGES",
+    "USER_GOAL_MARKERS",
+    "VAGUE_FORMS",
+    "en",
+    "get_lexicon",
+    "ru",
+    "tr",
+]
 
 SUPPORTED_LANGUAGES = ("tr", "en", "ru")
 
@@ -41,8 +68,7 @@ _MODULES: dict[str, ModuleType] = {
 def get_lexicon(lang: str = "all") -> ModuleType:
     """Retrieve language-specific or merged lexicon module."""
     if lang == "all":
-        import eq_layer.i18n as merged
-        return merged
+        return sys.modules[__name__]
     if lang in _MODULES:
         return _MODULES[lang]
     raise ValueError(f"Unsupported language {lang!r}. Supported: {SUPPORTED_LANGUAGES}")
