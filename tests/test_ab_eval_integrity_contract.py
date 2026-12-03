@@ -94,3 +94,112 @@ def test_legitimate_blinding_and_votes_keep_expected_count() -> None:
     report = score_blinded(ballot, key)
     assert report["dimensions"]["overall"]["eq_wins"] == 1
     assert report["dimensions"]["overall"]["eq_losses"] == 0
+
+
+# --- control arms the primary endpoint actually builds ---------------------
+
+
+def _decode_key(mapping: dict) -> dict:
+    return {"case-1": mapping}
+
+
+@pytest.mark.parametrize(
+    "control",
+    [
+        "baseline",
+        "length_matched",
+        "length_matched:answer_only",
+        "length_matched:direct",
+        "length_matched:three_sentence",
+        "length_matched:two_sentence",
+        "length_matched:one_sentence",
+        "length_matched:shortest_complete",
+        "length_matched:eq_matched",
+    ],
+)
+def test_every_supported_control_arm_scores_like_the_baseline_arm(control: str) -> None:
+    reference = score_blinded(
+        [_row("case-1", "A")], _decode_key({"A": "eq", "B": "baseline"})
+    )
+    scored = score_blinded([_row("case-1", "A")], _decode_key({"A": "eq", "B": control}))
+    assert scored["dimensions"] == reference["dimensions"]
+    assert scored["control_arms"] == [control]
+
+
+def test_a_length_matched_key_scores_on_either_side() -> None:
+    control = "length_matched:one_sentence"
+    key = _decode_key({"A": control, "B": "eq"})
+    lost = score_blinded([_row("case-1", "A")], key)
+    assert lost["dimensions"]["overall"]["eq_losses"] == 1
+    assert lost["dimensions"]["overall"]["eq_wins"] == 0
+    won = score_blinded([_row("case-1", "B")], key)
+    assert won["dimensions"]["overall"]["eq_wins"] == 1
+    assert won["dimensions"]["overall"]["eq_losses"] == 0
+    assert won["control_arms"] == [control]
+
+
+def test_the_generated_primary_endpoint_key_is_scorable() -> None:
+    """The ballot eval/prepare_selected_ballot.py builds must not be unscorable."""
+    pairs = [{"id": "case-1", "baseline": "control reply", "eq": "eq response"}]
+    ballot, key = prepare_blinded(
+        pairs, seed=1, arm_names=("eq", "length_matched:one_sentence")
+    )
+    eq_side = "A" if key["case-1"]["A"] == "eq" else "B"
+    for row in ballot:
+        row["ratings"] = {dimension: eq_side for dimension in DIMENSIONS}
+    report = score_blinded(ballot, key)
+    assert report["dimensions"]["overall"]["eq_wins"] == 1
+    assert report["control_arms"] == ["length_matched:one_sentence"]
+
+
+@pytest.mark.parametrize(
+    "mapping",
+    [
+        {"A": "eq", "B": "length_matched:does_not_exist"},
+        {"A": "eq", "B": "length_matched:"},
+        {"A": "eq", "B": "length_matched:eq_matched:extra"},
+        {"A": "eq", "B": "unknown_arm"},
+        {"A": "eq", "B": 42},
+        {"A": "eq", "B": None},
+        {"A": "baseline", "B": "length_matched:one_sentence"},
+        {"A": "length_matched", "B": "length_matched:one_sentence"},
+        {"A": "length_matched:one_sentence", "B": "length_matched:one_sentence"},
+        {"A": "eq", "B": "eq"},
+        {"A": "baseline", "B": "baseline"},
+    ],
+)
+def test_unsupported_or_non_blinded_arm_pairs_stay_refused(mapping: dict) -> None:
+    with pytest.raises(
+        ValueError, match="Invalid or non-blinded decode key for case: case-1"
+    ):
+        score_blinded([_row("case-1")], _decode_key(mapping))
+
+
+def test_the_report_records_the_original_control_arm_names() -> None:
+    key = {
+        "case-1": {"A": "eq", "B": "length_matched:one_sentence"},
+        "case-2": {"A": "length_matched:two_sentence", "B": "eq"},
+    }
+    report = score_blinded([_row("case-1", "A"), _row("case-2", "B")], key)
+    assert report["control_arms"] == [
+        "length_matched:one_sentence",
+        "length_matched:two_sentence",
+    ]
+
+
+def test_the_existing_report_keys_are_unchanged() -> None:
+    report = score_blinded(
+        [_row("case-1", "A")], _decode_key({"A": "eq", "B": "baseline"})
+    )
+    assert {"design", "unit", "excluded_ids", "n_excluded", "dimensions"} <= set(report)
+    assert report["control_arms"] == ["baseline"]
+
+
+def test_an_excluded_case_does_not_record_its_control_arm() -> None:
+    report = score_blinded(
+        [_row("case-1", "A")],
+        _decode_key({"A": "eq", "B": "baseline"}),
+        exclude_ids={"case-1"},
+    )
+    assert report["n_excluded"] == 1
+    assert report["control_arms"] == []
