@@ -82,7 +82,7 @@ paths and source documentation.
 
 ## Quick start
 
-Install the Python runtime:
+Install the Python runtime (Python >= 3.11):
 
 ```bash
 pip install "eq-layer[ml]"
