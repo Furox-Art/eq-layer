@@ -21,3 +21,6 @@ build/
 # .github/workflows/create-release.yml and .github/workflows/publish-npm.yml)
 .npm-release-request
 .release-trigger
+
+# Coverage gate artifact written by .github/workflows/quality-100.yml and release.yml
+junit.xml
