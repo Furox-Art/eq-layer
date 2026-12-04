@@ -81,3 +81,25 @@ def test_distribution_manifests_share_the_package_version() -> None:
     match = re.search(r'(?m)^version:\s*"([^"]+)"', citation)
     assert match is not None, "CITATION.cff carries no version field"
     assert match.group(1) == shared
+
+
+def test_publishing_doc_reports_the_current_release() -> None:
+    """`docs/PUBLISHING.md` advertised 0.2.5 while 0.2.6 was already released."""
+    publishing = (REPO_ROOT / "docs" / "PUBLISHING.md").read_text(encoding="utf-8")
+    match = re.search(r"(?m)^Current release:\s*\*\*([^*]+)\*\*", publishing)
+    assert match is not None, "docs/PUBLISHING.md no longer states a current release"
+    assert match.group(1) == _pyproject_version()
+
+
+def test_citation_release_date_matches_the_changelog_entry() -> None:
+    """CITATION.cff kept 0.2.5's release date after the version moved to 0.2.6."""
+    shared = _pyproject_version()
+
+    citation = (REPO_ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    match = re.search(r'(?m)^date-released:\s*"([^"]+)"', citation)
+    assert match is not None, "CITATION.cff carries no date-released field"
+
+    changelog = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    entry = re.search(rf"(?m)^## \[{re.escape(shared)}\] - (\d{{4}}-\d{{2}}-\d{{2}})$", changelog)
+    assert entry is not None, f"CHANGELOG.md has no released heading for {shared}"
+    assert match.group(1) == entry.group(1)
