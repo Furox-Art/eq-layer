@@ -1,8 +1,10 @@
+# Version updates are disabled on purpose: every entry below sets
+# open-pull-requests-limit: 0, so Dependabot opens no pull requests.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     commit-message:
@@ -28,7 +30,7 @@ updates:
 
   - package-ecosystem: pip
     directory: /
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     commit-message:
