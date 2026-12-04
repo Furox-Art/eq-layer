@@ -11,15 +11,17 @@ repos:
       - id: check-toml
       - id: check-ast
       - id: detect-private-key
-  # This repository has no ruff gate in CI, and the [tool.ruff.lint] selection
-  # declared in pyproject.toml (E, F, I, UP) reports 93 pre-existing findings.
-  # Gating on it would force a mass rewrite, so the gate runs the same pinned
+  # CI has no full-tier ruff job: the [tool.ruff.lint] selection declared in
+  # pyproject.toml (E, F, I, UP) reports 110 pre-existing findings under the
+  # pinned ruff below (62 E501, 21 UP037, 19 I001, 6 UP035, 1 UP012, 1 F401).
+  # Gating on it would force a mass rewrite, so this hook runs the same pinned
   # ruff on its correctness tier (syntax errors and undefined names) instead,
-  # which the tree already satisfies. Still check-only: no --fix.
+  # which the tree already satisfies. Still check-only: no --fix. This hook is
+  # what pre-commit.yml runs, so it is the ruff gate CI does have.
   - repo: local
     hooks:
       - id: ruff
-        name: ruff check (correctness tier; no CI ruff gate in this repo)
+        name: ruff check (correctness tier; CI runs this via pre-commit.yml)
         entry: ruff check --force-exclude --select E9,F63,F7,F82
         language: python
         types_or: [python, pyi]

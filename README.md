@@ -1,5 +1,8 @@
 # eq-layer
 
+[![npm version](https://img.shields.io/npm/v/eq-layer.svg)](https://www.npmjs.com/package/eq-layer)
+[![PyPI](https://img.shields.io/pypi/v/eq-layer.svg)](https://pypi.org/project/eq-layer/)
+
 A control layer that gives an LLM an explicit, inspectable *decision* about how to speak before it speaks — compiled into structured prompt instructions, rather than a vague ask to be more empathetic.
 
 ## Why this exists
@@ -79,7 +82,7 @@ paths and source documentation.
 
 ## Quick start
 
-Install the Python runtime:
+Install the Python runtime (Python >= 3.11):
 
 ```bash
 pip install "eq-layer[ml]"
@@ -174,6 +177,18 @@ signals with learned V/A state. See `THIRD_PARTY_DATA.md` for the license-chain
 caution on the English data.
 
 ## Intent is a control signal, not mind-reading
+
+### Optional transformer intent backend
+
+`TransformerIntent` is an opt-in adapter that replaces the TF-IDF features with
+HuggingFace sentence embeddings. Install the optional dependencies with
+`pip install "eq-layer[transformers]"` (Torch, Transformers and scikit-learn),
+then either call `TransformerIntent.from_bundled()` directly or pass a fitted
+instance to `FullEQPipeline(tracker=..., intent=..., selector=...)`. The adapter
+implements the same `infer` and `reconcile_with_dialogue_evidence` contract as
+`TrainedIntent`, so the pipeline applies the same dialogue-evidence fusion. The
+CLI does not expose this backend; `FullEQPipeline.load` keeps using
+`TrainedIntent` unless the caller constructs the pipeline explicitly.
 
 The default intent path is now learned rather than keyword-selected.
 `TrainedIntent` fits a balanced logistic-regression classifier over combined

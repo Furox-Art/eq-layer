@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import Iterable
 
 from ._deps import missing_joblib, missing_ml_dependency
-from .affect import CORRECTION_MARKERS, DISCLOSURE_MARKERS, HeuristicAffect
+from .affect import HeuristicAffect
+from .i18n import CORRECTION_MARKERS, DISCLOSURE_MARKERS
 from .model_state import FITTED, validate_state
 from .policies import AffectState
 

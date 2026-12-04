@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .json_contract import loads as strict_json_loads
+from .response_experiment import EQ_MATCHED_PROFILE, LENGTH_CONTROL_PROFILES
 
 DIMENSIONS = (
     "intent_fidelity",
@@ -166,6 +167,59 @@ def summarize(wins: int, losses: int, ties: int) -> PreferenceSummary:
     )
 
 
+_LENGTH_MATCHED_PREFIX = "length_matched:"
+
+
+def _is_supported_control_arm(arm: object) -> bool:
+    """Whether a decode key may name ``arm`` as the control side of a pair.
+
+    The primary endpoint compares EQ against the calibrated length-matched
+    control, so a decode key that honestly names that control has to be
+    scorable. ``length_matched:<profile>`` is only accepted for a profile the
+    generator can actually build.
+    """
+    if not isinstance(arm, str):
+        return False
+    if arm in {"baseline", "length_matched"}:
+        return True
+    if not arm.startswith(_LENGTH_MATCHED_PREFIX):
+        return False
+    profile = arm[len(_LENGTH_MATCHED_PREFIX):]
+    if profile in LENGTH_CONTROL_PROFILES or profile == EQ_MATCHED_PROFILE:
+        return True
+    return False
+
+
+def _is_blinded_pair(first: object, second: object) -> bool:
+    """Exactly one side is the EQ arm and the other is a supported control arm."""
+    if first == "eq":
+        return _is_supported_control_arm(second)
+    if second == "eq":
+        return _is_supported_control_arm(first)
+    return False
+
+
+def _normalized_category(arm: str) -> str:
+    """Collapse an arm name onto the category the statistics are computed over.
+
+    Preference counts and Fleiss' kappa must not depend on which control arm
+    the ballot was built from, so every supported control arm collapses onto
+    ``"control"``.
+    """
+    if arm in ("eq", "tie", "control"):
+        return arm
+    if _is_supported_control_arm(arm):
+        return "control"
+    raise ValueError(f"Unsupported vote category: {arm!r}")
+
+
+def _control_arm(mapping: dict[str, str]) -> str:
+    """The original control arm name of an already validated blinded mapping."""
+    if mapping["A"] == "eq":
+        return mapping["B"]
+    return mapping["A"]
+
+
 def _validate_decode_arms(case_id: str, key: dict) -> dict[str, str]:
     """A blinded pair must decode to one EQ arm and one control arm."""
     mapping = key.get(case_id)
@@ -174,7 +228,7 @@ def _validate_decode_arms(case_id: str, key: dict) -> dict[str, str]:
     if (
         not isinstance(mapping, dict)
         or set(mapping) != {"A", "B"}
-        or {mapping["A"], mapping["B"]} != {"eq", "baseline"}
+        or not _is_blinded_pair(mapping["A"], mapping["B"])
     ):
         raise ValueError(f"Invalid or non-blinded decode key for case: {case_id}")
     return mapping
@@ -191,6 +245,7 @@ def score_blinded(
         for dimension in DIMENSIONS
     }
     excluded: list[str] = []
+    control_arms: set[str] = set()
     seen_ids: set[str] = set()
 
     for row in rated_ballot:
@@ -202,6 +257,7 @@ def score_blinded(
             excluded.append(case_id)
             continue
         arm_mapping = _validate_decode_arms(case_id, key)
+        control_arms.add(_control_arm(arm_mapping))
         ratings = row.get("ratings") or {}
         for dimension in DIMENSIONS:
             vote = str(ratings.get(dimension, "")).strip().upper()
@@ -215,8 +271,8 @@ def score_blinded(
                 continue
 
             winner = arm_mapping[vote]
-            # _validate_decode_arms already proves the target is eq or baseline.
-            if winner == "eq":
+            # _validate_decode_arms already proves the target is eq or a control arm.
+            if _normalized_category(winner) == "eq":
                 counts[dimension]["wins"] += 1
             else:
                 counts[dimension]["losses"] += 1
@@ -224,6 +280,7 @@ def score_blinded(
     report = {
         "design": "blind-pairwise-human-evaluation",
         "unit": "case-level paired preference",
+        "control_arms": sorted(control_arms),
         "excluded_ids": sorted(excluded),
         "n_excluded": len(excluded),
         "dimensions": {},
@@ -264,11 +321,14 @@ def _fleiss_kappa(case_votes: list[list[str]]) -> float | None:
     if n_raters < 2 or any(len(votes) != n_raters for votes in case_votes):
         return None
 
-    categories = ("eq", "baseline", "tie")
+    categories = ("eq", "control", "tie")
+    normalized = [
+        [_normalized_category(vote) for vote in votes] for votes in case_votes
+    ]
     p_i = []
     totals = {category: 0 for category in categories}
 
-    for votes in case_votes:
+    for votes in normalized:
         counts = {category: votes.count(category) for category in categories}
         for category in categories:
             totals[category] += counts[category]
@@ -278,7 +338,7 @@ def _fleiss_kappa(case_votes: list[list[str]]) -> float | None:
         p_i.append(agreement)
 
     p_bar = sum(p_i) / len(p_i)
-    denom = len(case_votes) * n_raters
+    denom = len(normalized) * n_raters
     marginals = {
         category: totals[category] / denom
         for category in categories
@@ -325,6 +385,10 @@ def score_multiple_blinded(
     for rater_id, ballot in rated_ballots.items():
         report["rater_reports"][rater_id] = score_blinded(ballot, key)
 
+    report["control_arms"] = sorted(
+        {_control_arm(_validate_decode_arms(case_id, key)) for case_id in case_ids}
+    )
+
     for dimension in DIMENSIONS:
         majority_wins = 0
         majority_losses = 0
@@ -333,15 +397,17 @@ def score_multiple_blinded(
 
         for case_id in case_ids:
             votes = [
-                _decoded_vote(rows_by_rater[rater_id][case_id], key, dimension)
+                _normalized_category(
+                    _decoded_vote(rows_by_rater[rater_id][case_id], key, dimension)
+                )
                 for rater_id in sorted(rows_by_rater)
             ]
             per_case_votes.append(votes)
             eq_votes = votes.count("eq")
-            baseline_votes = votes.count("baseline")
-            if eq_votes > baseline_votes:
+            control_votes = votes.count("control")
+            if eq_votes > control_votes:
                 majority_wins += 1
-            elif baseline_votes > eq_votes:
+            elif control_votes > eq_votes:
                 majority_losses += 1
             else:
                 majority_ties += 1

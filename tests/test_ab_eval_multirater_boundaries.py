@@ -55,3 +55,37 @@ def test_multi_rater_majority_and_tie_are_not_counted_as_unique_raters():
     assert result["case_majority_ties"] == 1
     assert result["case_majority_eq_losses"] == 1
     assert result["fleiss_kappa"] is not None
+
+
+def test_kappa_still_reads_raw_control_arm_names():
+    assert ab._fleiss_kappa(
+        [
+            ["eq", "length_matched:one_sentence"],
+            ["length_matched:one_sentence", "eq"],
+        ]
+    ) == -1.0
+
+
+def test_kappa_refuses_an_unknown_vote_category():
+    with pytest.raises(ValueError, match="Unsupported vote category"):
+        ab._fleiss_kappa([["eq", "not_an_arm"]])
+
+
+def test_length_matched_control_matches_the_baseline_majority_and_kappa():
+    control = "length_matched:one_sentence"
+    ballots = {
+        "a": [row("one", "A"), row("two", "B")],
+        "b": [row("one", "B"), row("two", "B")],
+        "c": [row("one", "A"), row("two", "A")],
+    }
+    baseline = ab.score_multiple_blinded(ballots, keys("one", "two"))
+    matched = ab.score_multiple_blinded(
+        ballots,
+        {"one": {"A": "eq", "B": control}, "two": {"A": "eq", "B": control}},
+    )
+    assert matched["n_raters"] == 3
+    assert matched["dimensions"] == baseline["dimensions"]
+    assert baseline["control_arms"] == ["baseline"]
+    assert matched["control_arms"] == [control]
+    assert matched["dimensions"]["overall"]["fleiss_kappa"] == -0.3333
+    assert matched["rater_reports"]["a"]["control_arms"] == [control]

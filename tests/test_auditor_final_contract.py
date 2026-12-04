@@ -40,6 +40,7 @@ def test_required_clarification_cannot_be_skipped():
         {"task_move": "clarify_goal"},
         {"repair_move": "clarify_one"},
         {"task_move": "clarify_correction"},
+        {"task_move": "clarify_reference"},
     ]:
         result = ResponseAuditor().audit("No question here.", context(**attr))
         assert "missing_required_clarification" in codes(result)
@@ -69,15 +70,21 @@ def test_low_verbosity_and_high_similarity_are_reported():
 
 def test_repair_that_repeats_prior_answer_is_a_hard_failure():
     message = "The same previous answer is repeated without correction."
-    result = ResponseAuditor().audit(
-        message,
-        context(
-            repair_active=True,
-            repair_move="repair_targeted",
-            previous_assistant_responses=(message,),
-        ),
-    )
-    assert "repair_repeats_prior_answer" in codes(result)
+    for move in [
+        "repair_targeted",
+        "apply_correction",
+        "stop_restatement_and_apply_correction",
+        "stop_restatement_and_repair",
+    ]:
+        result = ResponseAuditor().audit(
+            message,
+            context(
+                repair_active=True,
+                repair_move=move,
+                previous_assistant_responses=(message,),
+            ),
+        )
+        assert "repair_repeats_prior_answer" in codes(result)
 
 
 def test_similarity_skips_blank_previous_messages():

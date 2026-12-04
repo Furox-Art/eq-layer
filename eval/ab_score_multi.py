@@ -17,6 +17,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from eq_layer.ab_eval import load_jsonl, score_multiple_blinded  # noqa: E402
 
 
+def same_ballot(first: str, second: str) -> bool:
+    """Whether two arguments name the same file, so one rater is not counted twice."""
+    try:
+        return os.path.samefile(first, second)
+    except OSError:
+        return Path(first).resolve() == Path(second).resolve()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("key")
@@ -26,11 +34,22 @@ def main() -> int:
     if len(args.rated_ballots) < 2:
         parser.error("provide at least two rated ballots")
 
+    for index, path in enumerate(args.rated_ballots):
+        for other in args.rated_ballots[index + 1:]:
+            if same_ballot(path, other):
+                parser.error(
+                    f"rated ballots must be distinct files: {path!r} and {other!r} "
+                    "are the same ballot"
+                )
+
     with open(args.key, encoding="utf-8") as fh:
         key = json.load(fh)
 
+    # The rater id is the path the operator passed, not the basename: two raters
+    # may both name their file ballot.jsonl, and collapsing them would silently
+    # drop a rater and change the reported agreement.
     ballots = {
-        Path(path).stem: load_jsonl(path)
+        os.path.normpath(path): load_jsonl(path)
         for path in args.rated_ballots
     }
     report = score_multiple_blinded(ballots, key)
