@@ -41,8 +41,8 @@ request path does not.
 
 | Version | Supported | Notes |
 |---|---|---|
-| `0.2.x` on npm | Yes | `0.2.5` is the current release. |
-| `0.2.x` on PyPI | Yes | `0.2.5` is the current release, published with a PEP 740 attestation. |
+| `0.2.x` on npm | Yes | `0.2.7` is the current release. |
+| `0.2.x` on PyPI | Yes | `0.2.7` is the current release, published with a PEP 740 attestation. |
 | `<= 0.1.x` | No | No fixes. Reproduce on `main` and open an issue if it still reproduces. |
 
 Only the current release is exercised by CI (`.github/workflows/quality-100.yml`,
