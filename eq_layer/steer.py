@@ -16,6 +16,7 @@ from .i18n import GENERIC_PHRASES
 from .intent import IntentState
 from .interaction import InteractionQualityState, RepairState
 from .policies import Policy, Register
+from .textnorm import normalise_match
 
 @dataclass
 class Steer:
@@ -208,11 +209,11 @@ def specificity_score(response: str, case: dict) -> float:
     This is the metric that fails the most when the scorer is loose, so it is
     the one to improve first if these numbers look good for the wrong reasons.
     """
-    expected = [w.lower() for w in case.get("expected_concepts", [])]
+    expected = [normalise_match(w) for w in case.get("expected_concepts", [])]
     if not expected:
         return 0.0
-    low = response.lower()
-    return round(sum(1 for w in expected if w in low) / len(expected), 3)
+    haystack = f" {normalise_match(response)} "
+    return round(sum(1 for w in expected if w and f" {w} " in haystack) / len(expected), 3)
 
 
 def genericness_score(response: str) -> float:

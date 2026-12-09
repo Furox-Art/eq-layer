@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import numbers
 from dataclasses import dataclass
 
 
@@ -96,7 +97,16 @@ class IntentBelief:
         if unknown:
             raise ValueError(f"Unsupported intent labels: {sorted(unknown)}")
 
-        raw = {label: max(0.0, float(values.get(label, 0.0))) for label in INTENT_LABELS}
+        raw: dict[str, float] = {}
+        for label in INTENT_LABELS:
+            value = values.get(label, 0.0)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, numbers.Real)
+                or not math.isfinite(value)
+            ):
+                raise ValueError(f"Intent probability for {label!r} must be a finite number")
+            raw[label] = max(0.0, float(value))
         total = sum(raw.values())
         if total <= 0:
             raw = {label: (1.0 if label == "unknown" else 0.0) for label in INTENT_LABELS}
@@ -179,6 +189,12 @@ def fuse_dialogue_evidence(
     weights = {label: 1.0 for label in INTENT_LABELS}
     evidence: list[str] = []
 
+    if (
+        isinstance(act_confidence, bool)
+        or not isinstance(act_confidence, numbers.Real)
+        or not math.isfinite(act_confidence)
+    ):
+        raise ValueError("act_confidence must be a finite number")
     confidence = max(0.0, min(1.0, float(act_confidence)))
     if dialogue_act == "inform":
         weights["statement"] *= 1.0 + 5.0 * confidence
@@ -255,6 +271,8 @@ def decide_intent_action(
 
     # Epistemically conservative tie-break: clarification wins an exact risk
     # tie. Otherwise choose deterministically by declaration order.
+    if not winners:
+        raise ValueError("cannot decide intent action from non-finite belief probabilities")
     if "clarify" in winners:
         chosen = "clarify"
     else:

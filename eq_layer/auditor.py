@@ -41,6 +41,14 @@ class AuditContext:
     repair_active: bool = False
     previous_assistant_responses: tuple[str, ...] = ()
 
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.question_budget, bool)
+            or not isinstance(self.question_budget, int)
+            or self.question_budget < 0
+        ):
+            raise ValueError("question_budget must be a non-negative integer")
+
 
 @dataclass(frozen=True)
 class ResponseAudit:
@@ -100,7 +108,7 @@ class ResponseAuditor:
         issues: list[AuditIssue] = []
         stripped = response.strip()
         match_text = normalise_match(stripped)
-        question_count = stripped.count("?")
+        question_count = sum(stripped.count(mark) for mark in ("?", "\uff1f", "\u061f"))
         word_count = len(stripped.split())
         repeat_similarity = _max_repeat_similarity(
             stripped,
@@ -265,7 +273,7 @@ def audit_from_generation_metadata(
         social_move=str(factored.get("social_move") or "neutral"),
         repair_move=str(factored.get("repair_move") or "none"),
         verbosity=str(realization.get("verbosity") or "normal"),
-        question_budget=int(realization.get("question_budget") or 0),
+        question_budget=realization.get("question_budget") or 0,
         no_guess=bool(realization.get("no_guess", False)),
         stance=str(metadata.get("stance") or "unknown"),
         repair_active=bool(repair.get("active", False)),

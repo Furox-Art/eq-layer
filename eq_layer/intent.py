@@ -46,7 +46,8 @@ class HeuristicIntent:
         user_turns = [m.get("content", "") for m in messages if m.get("role") == "user"]
         current = user_turns[-1].strip() if user_turns else ""
         low = self._normalise(current)
-        constraints = self._constraints(low)
+        turkish_low = self._normalise(current.replace("İ", "i").replace("I", "ı"))
+        constraints = self._constraints(low, turkish_low)
 
         if not current:
             return self._state(
@@ -148,9 +149,11 @@ class HeuristicIntent:
         bare = text.strip(" ?!.,;:")
         return bare in VAGUE_FORMS and len(bare.split()) <= 2
 
-    def _constraints(self, text: str) -> tuple[str, ...]:
+    def _constraints(self, *texts: str) -> tuple[str, ...]:
         found = []
         for marker, constraint in CONSTRAINT_MARKERS:
-            if re.search(rf"(?<!\w){re.escape(marker)}(?!\w)", text) and constraint not in found:
+            if constraint not in found and any(
+                re.search(rf"(?<!\w){re.escape(marker)}(?!\w)", text) for text in texts
+            ):
                 found.append(constraint)
         return tuple(found)

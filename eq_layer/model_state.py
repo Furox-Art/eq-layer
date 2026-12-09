@@ -56,6 +56,13 @@ def _check(
         if value is None:
             raise ModelStateError(model, field, "must not be None", path)
         return
+    if isinstance(value, bool) and bool not in accepted:
+        raise ModelStateError(
+            model,
+            field,
+            f"expected {_type_names(accepted)}, got bool",
+            path,
+        )
     if not isinstance(value, accepted):
         raise ModelStateError(
             model,

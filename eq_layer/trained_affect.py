@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
@@ -259,4 +260,6 @@ class TrainedAffect:
 
     @staticmethod
     def _clamp(value: float, low: float, high: float) -> float:
+        if isinstance(value, bool) or not math.isfinite(value):
+            raise ValueError("model output must be a finite number")
         return max(low, min(high, value))

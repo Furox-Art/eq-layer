@@ -273,7 +273,10 @@ class Selector:
 
         applicable = [p for p in POLICIES if p.applies(state, intent)]
         if not applicable:
-            return Selection(policy=REGISTRY[self.default], state=state, intent=intent, rationale="default")
+            default_policy = REGISTRY.get(self.default)
+            if default_policy is None:
+                raise ValueError(f"Unknown default policy {self.default!r}.")
+            return Selection(policy=default_policy, state=state, intent=intent, rationale="default")
 
         best_specificity = max(p.specificity for p in applicable)
         specific = [p for p in applicable if p.specificity == best_specificity]
