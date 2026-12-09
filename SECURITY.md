@@ -1,8 +1,8 @@
 ﻿# Security Policy
 
 EQ-Layer decides how a model should speak: it classifies intent, affect and
-repair, selects a response policy, compiles a factored action, steers the decode
-path, and audits the response against inspectable contracts. None of that is
+repair, selects a response policy, compiles a factored action, steers the
+prompt at prompt level (no `logit_bias` is populated or applied), and audits the response against inspectable contracts. None of that is
 sandboxing. This page says what actually matters for security, how to report a
 problem, and what is out of scope.
 
@@ -16,7 +16,7 @@ Understanding the attack surface means not conflating these:
 | Trained artifacts (`.joblib`) | `joblib` | `joblib` is pickle-backed. `TrainedAffect.load` / `TrainedIntent.load` / `TrainedSubtext.load` on an **untrusted** file is code execution, not data loading. |
 | Steering + auditor | Host SDK | The layer injects `system_instruction` / prompt rewrites into your generation call. It cannot constrain what the host then does with the model output. |
 | npm package (`eq-layer`) | Node >= 22.14 | `install` copies the Agent Skill into discovery roots (`~/.claude/skills/…`, `~/.codex/skills/…`, …) and `--force` removes an existing target directory first. `route` forwards arguments to `python -m eq_layer.cli`. |
-| PyPI package (`eq-layer`) | Python >= 3.10 | Same library surface; adds the `eq-layer` CLI entry point. |
+| PyPI package (`eq-layer`) | Python >= 3.11 | Same library surface; adds the `eq-layer` CLI entry point. |
 
 The honest summary: the library does not execute anything you hand it except
 model artifacts, and those are exactly the part you must trust.
@@ -41,7 +41,7 @@ request path does not.
 
 | Version | Supported | Notes |
 |---|---|---|
-| `0.2.x` on npm | Yes | `0.2.7` is the current release. |
+| `0.2.x` on npm | Yes, for published releases | `0.2.7` is the current release. Not every 0.2.x shipped to npm (published: 0.2.2, 0.2.4–0.2.7). |
 | `0.2.x` on PyPI | Yes | `0.2.7` is the current release, published with a PEP 740 attestation. |
 | `<= 0.1.x` | No | No fixes. Reproduce on `main` and open an issue if it still reproduces. |
 
@@ -65,7 +65,7 @@ less than it looks:
   [PEP 740](https://peps.python.org/pep-0740/) attestation:
 
   ```bash
-  curl -s https://pypi.org/integrity/eq-layer/0.2.5/eq_layer-0.2.5-py3-none-any.whl/provenance
+  curl -s https://pypi.org/integrity/eq-layer/0.2.7/eq_layer-0.2.7-py3-none-any.whl/provenance
   ```
 
   Note the URL shape: attestations are served **per file**. A `404` on this URL
@@ -86,12 +86,12 @@ less than it looks:
   bundle itself:
 
   ```bash
-  curl -s https://registry.npmjs.org/-/npm/v1/attestations/eq-layer@0.2.5 \
+  curl -s https://registry.npmjs.org/-/npm/v1/attestations/eq-layer@0.2.7 \
     | head -c 500
   ```
 
   If that returns `404`, verify by digest instead
-  (`npm view eq-layer@0.2.5 dist.integrity`) and treat that as integrity only.
+  (`npm view eq-layer@0.2.7 dist.integrity`) and treat that as integrity only.
 
 ## Reporting a vulnerability
 

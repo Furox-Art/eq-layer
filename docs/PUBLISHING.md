@@ -35,7 +35,7 @@ package.
 To publish a new version:
 
 1. update `pyproject.toml` and `package.json` to the new version, for example
-   `0.2.5`;
+   `0.2.7` (the current release);
 2. set `.release-request` to the same version and merge that change to `main`
    after the normal CI passes;
 3. `.github/workflows/create-release.yml` verifies the requested version,
@@ -122,7 +122,7 @@ if the fallback is requested without a usable `NPM_TOKEN`.
 
 ### First publication of a package
 
-The first `eq-layer@0.1.0` publication required a token because a Trusted
+The first npm publication required a token because a Trusted
 Publisher cannot be configured until the package already exists in the npm
 registry. That historical constraint is why a granular npm access token with
 **Read and write (publish and stage)**, **Bypass 2FA**, and the shortest
@@ -142,6 +142,14 @@ GitHub Actions Trusted Publisher with:
 
 `NPM_TOKEN` is retained only for the explicit `use_token_fallback=true` recovery
 path; it is not the normal release path.
+
+## Signed GitHub Release archive
+
+`sign-release.yml` runs after a successful publish and attaches a signed
+source archive with its cosign bundle (`eq-layer-vX.Y.Z.tar.gz` plus the
+`.sigstore` asset) to the GitHub Release. The publisher workflows also fail
+closed before any upload: the release commit must be contained in `main`,
+and the full test suite must pass the CI coverage and zero-skip gates.
 
 ## Release validation
 

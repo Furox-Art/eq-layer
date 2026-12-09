@@ -71,6 +71,15 @@ For a user-level install across all supported discovery roots:
 python tools/install_agent_skills.py --target all
 ```
 
+Repository shims and user-level installs are different paths: the installers
+copy into each agent's home-level discovery root (`~/.codex/skills/…`,
+`~/.claude/skills/…`, `~/.copilot/skills/eq-layer/`, `~/.cursor/skills/…`,
+`~/.grok/skills/…`), so the Copilot user-level target is `.copilot/skills/…`,
+not the repository `.github/skills/…` shim above. Antigravity and the shared
+`common` target both resolve to `~/.agents/skills/eq-layer/`; the Python
+installer names that target `common`, while the npm installer accepts both
+`antigravity` and `common` for the same destination.
+
 The skill includes a local routing script and reports whether it used the
 lightweight portable path or the full learned research pipeline.
 
@@ -96,6 +105,13 @@ Install the npm skill installer and CLI bridge (Node >= 22.14):
 npm install -g eq-layer
 npx eq-layer --help
 ```
+
+The two `.joblib` files under `artifacts/` are **not shipped** in the
+repository, the PyPI wheel, or the npm tarball. Produce them with the training
+commands below (`tools/train_emobank_affect.py` and
+`tools/train_xdailydialog_subtext.py`) before running this block. Without those
+artifacts, use the zero-dependency route, which reports
+`"runtime_mode": "lightweight-local"` and needs no `.joblib` file:
 
 ```python
 from eq_layer import ConversationTracker, Selector, Steer, TrainedAffect, TrainedIntent, TrainedSubtext, compose_action
@@ -126,17 +142,28 @@ prompt = Steer.build(
 ).apply_to_prompt(messages[-1]["content"])
 ```
 
-The two `.joblib` files under `artifacts/` are **not shipped** in the
-repository, the PyPI wheel, or the npm tarball. Produce them with the training
-commands below (`tools/train_emobank_affect.py` and
-`tools/train_xdailydialog_subtext.py`) before running this block. Without those
-artifacts, use the zero-dependency route, which reports
-`"runtime_mode": "lightweight-local"` and needs no `.joblib` file:
-
 ```bash
 printf '%s' '[{"role":"user","content":"devam et"}]' \
   | python -m eq_layer.cli route --intent-mode heuristic --pretty
 ```
+
+## CLI
+
+The Python entry point is `eq-layer` (equivalently `python -m eq_layer.cli`):
+
+- `eq-layer route [--messages-json JSON] [--intent-mode auto|learned|heuristic] [--affect-model PATH] [--subtext-model PATH] [--pretty]` —
+  emit the inspectable control decision for a JSON array of
+  `{"role": ..., "content": ...}` messages (the form used in the quickstart above).
+- `eq-layer doctor` — report local runtime availability.
+
+The npm entry point is also named `eq-layer`:
+
+- `eq-layer install --all [--force] [--home PATH]` or
+  `eq-layer install --target <codex|claude|copilot|cursor|grok|antigravity|common>... [--force]`
+  — copy the Agent Skill into the selected discovery roots.
+- `eq-layer doctor` — check the Python runtime and skill installation.
+- `eq-layer route [EQ-Layer Python route options...]` — forward route
+  arguments to `python -m eq_layer.cli route`.
 
 Run the seeded cases. Exits non-zero on any mismatch or any policy that no
 case can reach:
@@ -525,7 +552,12 @@ eq_layer/
   intent.py           intent state + zero-dependency fallback
   intent_belief.py    posterior belief + transparent Bayes-risk router
   trained_intent.py   learned TF-IDF + logistic-regression posterior adapter
+  transformer_intent.py optional transformer-backed intent adapter
+  dialogue_reference.py dialogue reference signals
+  preferences.py       session preference signals
+  cli.py               route/doctor CLI (`python -m eq_layer.cli`)
   data/intent_train.jsonl  bundled training corpus
+  i18n/                en/ru/tr language registry
   steer.py               policy + intent → prompt-level steering text, and the scorer
   response_experiment.py same-model baseline-vs-EQ generation engine
 eval/
@@ -537,7 +569,16 @@ eval/
   ab_score_multi.py    multi-rater scoring
   ab_latency_eval.py   layer-on vs layer-off latency + decision-quality A/B
   run.py
+  ...                  57 files in total under eval/ (see eval/)
+tools/
+  install_agent_skills.py  copy the skill into agent discovery roots
+  train_emobank_affect.py  train the affect regressor (pinned EmoBank release)
+  train_xdailydialog_subtext.py  train the subtext model (pinned XDailyDialog files)
+  build_ab_heldout.py, crosscheck.js, syntaxcheck.js  held-out build and JS checks
 ```
+
+Documentation site: <https://furox-art.github.io/eq-layer/> (built by
+`.github/workflows/docs.yml` with MkDocs Material).
 
 ## Scoring
 

@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.7] - 2026-12-05
 
+### Added
+
+- Modular multi-language (i18n) registry with Russian support
+  (`eq_layer/i18n/`: en/ru/tr) and an optional transformer-backed intent
+  adapter (`eq_layer/transformer_intent.py`) (#43).
+
 ### Security
 
 - The response auditor folds punctuation, fullwidth and zero-width characters,
@@ -158,7 +164,7 @@ Deterministic-core hardening:
 
 Tests: 272 passed (106 baseline + 166 new).
 
-## [Unreleased]
+## Unreleased notes (recorded between 0.2.4 and 0.2.1)
 
 ### Changed
 
@@ -395,9 +401,16 @@ prompt.
   multi-rater scoring with Fleiss' kappa, and a preregistered protocol
   document.
 - Agent-skill packaging for Codex, Claude, Copilot, Cursor, Grok and
-  Antigravity, plus PyPI and npm distributions published from GitHub Releases
-  through trusted publishing.
+  Antigravity, plus the PyPI distribution published from GitHub Releases
+  through trusted publishing. (The npm package did not ship at 0.1.0; its
+  first publish was 0.2.2.)
 
+[0.2.7]: https://github.com/Furox-Art/eq-layer/releases/tag/v0.2.7
+[0.2.6]: https://github.com/Furox-Art/eq-layer/releases/tag/v0.2.6
+[0.2.5]: https://github.com/Furox-Art/eq-layer/releases/tag/v0.2.5
+[0.2.4]: https://github.com/Furox-Art/eq-layer/releases/tag/v0.2.4
+[0.2.3]: https://github.com/Furox-Art/eq-layer/releases/tag/v0.2.3
+[0.2.2]: https://github.com/Furox-Art/eq-layer/releases/tag/v0.2.2
 [0.2.1]: https://github.com/Furox-Art/eq-layer/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Furox-Art/eq-layer/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Furox-Art/eq-layer/releases/tag/v0.1.0

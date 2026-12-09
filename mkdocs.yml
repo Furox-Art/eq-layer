@@ -5,6 +5,7 @@ site_description: >-
 site_author: Furox-Art
 repo_url: https://github.com/Furox-Art/eq-layer
 repo_name: Furox-Art/eq-layer
+site_url: https://furox-art.github.io/eq-layer/
 copyright: MIT licensed.
 
 docs_dir: docs
