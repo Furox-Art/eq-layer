@@ -13,9 +13,12 @@ import math
 import os
 import sys
 import tempfile
-import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from eq_layer._fetch import download_file  # noqa: E402
+
+_MAX_BYTES = 64 * 1024 * 1024
 
 import numpy as np  # noqa: E402
 from scipy.stats import spearmanr  # noqa: E402
@@ -59,7 +62,7 @@ def evaluate(model: TrainedAffect, records: list[dict], train_records: list[dict
 def main() -> int:
     with tempfile.TemporaryDirectory(prefix="eq-layer-emobank-") as tmp:
         path = os.path.join(tmp, "emobank.csv")
-        urllib.request.urlretrieve(EMOBANK_URL, path)
+        download_file(EMOBANK_URL, path, maximum=_MAX_BYTES)
 
         train = load_emobank(path, split="train")
         dev = load_emobank(path, split="dev")

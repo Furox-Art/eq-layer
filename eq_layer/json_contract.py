@@ -28,14 +28,16 @@ def _reject_constant(value: str) -> None:
 
 
 def loads(text: str) -> Any:
-    data = json.loads(
-        text,
-        object_pairs_hook=_unique_keys,
-        parse_float=_finite_float,
-        parse_constant=_reject_constant,
-    )
     try:
+        data = json.loads(
+            text,
+            object_pairs_hook=_unique_keys,
+            parse_float=_finite_float,
+            parse_constant=_reject_constant,
+        )
         json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf-8")
     except UnicodeError as exc:
         raise ValueError("JSON text must contain valid UTF-8") from exc
+    except RecursionError as exc:
+        raise ValueError("JSON nesting exceeds the supported depth") from exc
     return data

@@ -123,24 +123,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Version references are updated to 0.2.5 in README, SECURITY, CITATION,
   SKILL.md and the plugin manifests.
 
-## [0.2.2] - 2026-10-12
-### Housekeeping — audit hardening
-
-- Closes the findings of the full-repository audit: patched the concrete
-  defects (correctness, fail-closed behaviour, platform independence),
-  wired every standalone guard into CI, removed dead or duplicated code
-  paths, and pinned every doc claim to a test so it cannot silently
-  drift again. Regression tests fail without the corresponding fix.
-
-## [0.2.3] - 2026-10-13
-
-Second-round hardening: optional dependencies (sklearn/joblib) raise a typed
-`OptionalDependencyError` with the install hint instead of a raw traceback, the
-CLI maps it to exit 2 and `doctor` names the extra; `from_bundled()` is
-process-cached (repeated routing no longer re-fits); trained-model state loaders
-validate their schema and report the offending field; version manifests are
-pinned by a parity test; PUBLISHING.md documents both npm credential modes.
-
 ## [0.2.4] - 2026-10-15
 
 Deterministic-core hardening:
@@ -163,6 +145,24 @@ Deterministic-core hardening:
 - Docs honesty: a guard test pins README's claims to the real code.
 
 Tests: 272 passed (106 baseline + 166 new).
+
+## [0.2.3] - 2026-10-13
+
+Second-round hardening: optional dependencies (sklearn/joblib) raise a typed
+`OptionalDependencyError` with the install hint instead of a raw traceback, the
+CLI maps it to exit 2 and `doctor` names the extra; `from_bundled()` is
+process-cached (repeated routing no longer re-fits); trained-model state loaders
+validate their schema and report the offending field; version manifests are
+pinned by a parity test; PUBLISHING.md documents both npm credential modes.
+
+## [0.2.2] - 2026-10-12
+### Housekeeping — audit hardening
+
+- Closes the findings of the full-repository audit: patched the concrete
+  defects (correctness, fail-closed behaviour, platform independence),
+  wired every standalone guard into CI, removed dead or duplicated code
+  paths, and pinned every doc claim to a test so it cannot silently
+  drift again. Regression tests fail without the corresponding fix.
 
 ## Unreleased notes (recorded between 0.2.4 and 0.2.1)
 
@@ -414,3 +414,4 @@ prompt.
 [0.2.1]: https://github.com/Furox-Art/eq-layer/releases/tag/v0.2.1
 [0.2.0]: https://github.com/Furox-Art/eq-layer/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Furox-Art/eq-layer/releases/tag/v0.1.0
+[Unreleased]: https://github.com/Furox-Art/eq-layer/compare/v0.2.7...HEAD

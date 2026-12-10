@@ -13,10 +13,13 @@ import math
 import os
 import sys
 import tempfile
-import urllib.request
 from collections import Counter
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from eq_layer._fetch import download_file  # noqa: E402
+
+_MAX_BYTES = 64 * 1024 * 1024
 
 from sklearn.metrics import accuracy_score, f1_score  # noqa: E402
 
@@ -30,7 +33,7 @@ from eq_layer.trained_subtext import (  # noqa: E402
 
 def download_split(split: str, directory: str) -> str:
     path = os.path.join(directory, f"{split}.txt")
-    urllib.request.urlretrieve(XDAILYDIALOG_URLS[split], path)
+    download_file(XDAILYDIALOG_URLS[split], path, maximum=_MAX_BYTES)
     return path
 
 

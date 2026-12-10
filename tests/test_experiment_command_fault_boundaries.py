@@ -54,11 +54,13 @@ def test_one_shot_command_returns_actual_model_text(monkeypatch: pytest.MonkeyPa
     model = _model()
     calls = []
 
-    def stub(command, **kwargs):
-        calls.append((command, json.loads(kwargs["input"])))
+    # One-shot execution now spools through _run_capture_bounded (bounded
+    # memory); patch that seam instead of subprocess.run.
+    def stub(command, *, input_text, timeout):
+        calls.append((command, json.loads(input_text)))
         return SimpleNamespace(returncode=0, stdout='{"response":"answered"}', stderr="")
 
-    monkeypatch.setattr(experiment.subprocess, "run", stub)
+    monkeypatch.setattr(experiment, "_run_capture_bounded", stub)
     assert (
         model.generate([{"role": "user", "content": "hi"}], seed=13, condition="eq") == "answered"
     )
@@ -68,8 +70,8 @@ def test_one_shot_command_returns_actual_model_text(monkeypatch: pytest.MonkeyPa
 
 def test_nonzero_real_process_exit_is_failure(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
-        experiment.subprocess,
-        "run",
+        experiment,
+        "_run_capture_bounded",
         lambda *args, **kwargs: SimpleNamespace(returncode=3, stdout="", stderr="fatal"),
     )
     with pytest.raises(RuntimeError, match="failed"):
@@ -80,7 +82,7 @@ def test_one_shot_timeout_is_typed(monkeypatch: pytest.MonkeyPatch):
     def expire(*args, **kwargs):
         raise subprocess.TimeoutExpired(["demo-cli"], timeout=1)
 
-    monkeypatch.setattr(experiment.subprocess, "run", expire)
+    monkeypatch.setattr(experiment, "_run_capture_bounded", expire)
     with pytest.raises(experiment.ModelCommandTimeout, match="did not respond"):
         _model().generate([], seed=1, condition="baseline")
 
@@ -138,7 +140,7 @@ def test_reader_without_stdout_fails_and_empty_lines_are_not_invented():
     model = _model()
     with pytest.raises(RuntimeError, match="pipes are unavailable"):
         model._read_line(SimpleNamespace(stdout=None), 1)
-    assert model._read_line(SimpleNamespace(stdout=SimpleNamespace(readline=lambda: "")), 1) == ""
+    assert model._read_line(SimpleNamespace(stdout=SimpleNamespace(readline=lambda _limit=-1: "")), 1) == ""
 
 
 def test_close_on_terminated_and_timeout_child():

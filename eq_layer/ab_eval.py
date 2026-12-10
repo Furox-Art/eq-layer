@@ -21,10 +21,14 @@ DIMENSIONS = (
 def load_jsonl(path: str | Path) -> list[dict]:
     """Read human-evaluation artifacts without ambiguous JSON interpretation."""
     rows: list[dict] = []
-    with open(path, encoding="utf-8") as fh:
-        for lineno, line in enumerate(fh, start=1):
-            if not line.strip():
+    with open(path, "rb") as fh:
+        for lineno, raw_line in enumerate(fh, start=1):
+            if not raw_line.strip():
                 continue
+            try:
+                line = raw_line.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"{path}:{lineno}: invalid UTF-8 in evaluation JSON: {exc}") from exc
             try:
                 row = strict_json_loads(line)
             except (ValueError, UnicodeError) as exc:
@@ -36,9 +40,18 @@ def load_jsonl(path: str | Path) -> list[dict]:
 
 
 def write_jsonl(path: str | Path, rows: list[dict]) -> None:
-    with open(path, "w", encoding="utf-8") as fh:
-        for row in rows:
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    # Serialize and encode every row before touching the target: a
+    # non-finite or unencodable row must not truncate existing output.
+    encoded: list[bytes] = []
+    for row in rows:
+        try:
+            text = json.dumps(row, ensure_ascii=False, allow_nan=False)
+            encoded.append(text.encode("utf-8"))
+        except (ValueError, UnicodeEncodeError) as exc:
+            raise ValueError(f"cannot serialize JSONL row: {exc}") from exc
+    with open(path, "wb") as fh:
+        for line in encoded:
+            fh.write(line + b"\n")
 
 
 def prepare_blinded(
@@ -116,6 +129,8 @@ class PreferenceSummary:
 def _wilson_interval(
     successes: int, total: int, z: float = 1.959963984540054
 ) -> tuple[float, float]:
+    if isinstance(z, bool) or not isinstance(z, (int, float)) or not math.isfinite(z) or z <= 0:
+        raise ValueError("z must be a positive finite number")
     if total <= 0:
         raise ValueError("Wilson interval requires total > 0.")
     p = successes / total
@@ -131,18 +146,31 @@ def _wilson_interval(
 
 def _binom_two_sided_half(successes: int, total: int) -> float:
     """Exact two-sided sign test under p=0.5, summing equally/less likely outcomes."""
+    if type(total) is not int or type(successes) is not int:
+        raise ValueError("Binomial successes and total must be integers.")
     if total <= 0:
         raise ValueError("Binomial test requires total > 0.")
+    if successes < 0 or successes > total:
+        raise ValueError("Binomial successes must lie within [0, total].")
     observed = math.comb(total, successes)
     numerator = 0
+    ways = 1
     for k in range(total + 1):
-        ways = math.comb(total, k)
         if ways <= observed:
             numerator += ways
+        if k < total:
+            # Exact integer recurrence: C(total, k+1) = C(total, k) *
+            # (total - k) / (k + 1), always exactly divisible.
+            ways = ways * (total - k) // (k + 1)
     return min(1.0, numerator / (2 ** total))
 
 
 def summarize(wins: int, losses: int, ties: int) -> PreferenceSummary:
+    for name, value in (("wins", wins), ("losses", losses), ("ties", ties)):
+        if type(value) is not int:
+            raise ValueError(f"{name} must be an integer")
+        if value < 0:
+            raise ValueError(f"{name} must be non-negative")
     non_ties = wins + losses
     if non_ties == 0:
         return PreferenceSummary(

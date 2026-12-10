@@ -176,10 +176,14 @@ class HeuristicAffect:
 
 def load_cases(path: str) -> list[dict]:
     cases: list[dict] = []
-    with open(path, encoding="utf-8") as fh:
-        for lineno, line in enumerate(fh, start=1):
-            if not line.strip():
+    with open(path, "rb") as fh:
+        for lineno, raw_line in enumerate(fh, start=1):
+            if not raw_line.strip():
                 continue
+            try:
+                line = raw_line.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"{path}:{lineno}: invalid UTF-8 in JSON case: {exc}") from exc
             try:
                 case = strict_json_loads(line)
             except (ValueError, UnicodeError) as exc:

@@ -40,7 +40,13 @@ def _source_checkout_version() -> str | None:
         pyproject = parent / "pyproject.toml"
         if not pyproject.is_file():
             continue
-        match = _VERSION_KEY.search(_project_table(pyproject.read_text(encoding="utf-8")))
+        try:
+            text = pyproject.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            # An unreadable/non-UTF-8 pyproject must not crash import;
+            # keep searching upward and ultimately fall back to unknown.
+            continue
+        match = _VERSION_KEY.search(_project_table(text))
         if match:
             return match.group(1)
     return None

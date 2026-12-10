@@ -101,7 +101,9 @@ def main() -> int:
         with open(ballot, encoding="utf-8") as handle:
             rows = [json.loads(line) for line in handle if line.strip()]
         with open(key, encoding="utf-8") as handle:
-            decoded = json.load(handle)
+            from eq_layer.json_contract import loads as strict_json_loads
+
+            decoded = strict_json_loads(handle.read())
 
         check(len(rows) == 4, f"expected 4 ballot rows, got {len(rows)}")
         for row in rows:

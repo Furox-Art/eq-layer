@@ -260,6 +260,12 @@ class TrainedAffect:
 
     @staticmethod
     def _clamp(value: float, low: float, high: float) -> float:
-        if isinstance(value, bool) or not math.isfinite(value):
+        if isinstance(value, bool):
             raise ValueError("model output must be a finite number")
-        return max(low, min(high, value))
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("model output must be a finite number") from exc
+        if not math.isfinite(number):
+            raise ValueError("model output must be a finite number")
+        return max(low, min(high, number))

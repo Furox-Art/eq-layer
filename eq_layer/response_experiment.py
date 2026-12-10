@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import random
 import re
 import shlex
 import subprocess
+import tempfile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterable
+from typing import BinaryIO, Callable, Iterable
 
 from .auditor import audit_from_generation_metadata, regeneration_instruction
 from .policies import Selector
@@ -18,6 +20,47 @@ from .tracker import ConversationTracker
 from .trained_affect import TrainedAffect
 from .trained_intent import TrainedIntent
 from .trained_subtext import TrainedSubtext
+
+_MAX_CAPTURE_BYTES = 16 * 1024 * 1024
+_MAX_RESPONSE_LINE_CHARS = 16 * 1024 * 1024
+
+
+def _read_tail(handle: BinaryIO) -> str:
+    handle.seek(0, os.SEEK_END)
+    size = handle.tell()
+    handle.seek(max(0, size - _MAX_CAPTURE_BYTES))
+    return handle.read(min(size, _MAX_CAPTURE_BYTES)).decode("utf-8", "replace")
+
+
+def _run_capture_bounded(
+    arguments: list[str], *, input_text: str, timeout: float
+) -> subprocess.CompletedProcess[str]:
+    """Run a one-shot model command spooling output to temp files.
+
+    ``capture_output=True`` would buffer an unbounded flood in memory
+    inside the timeout window; spooling bounds RAM, and only a bounded
+    tail is read back as text.
+    """
+    with tempfile.TemporaryFile(mode="w+b") as outlog, \
+            tempfile.TemporaryFile(mode="w+b") as errlog:
+        process = subprocess.Popen(
+            arguments,
+            stdin=subprocess.PIPE,
+            stdout=outlog,
+            stderr=errlog,
+        )
+        try:
+            process.communicate(
+                input=input_text.encode("utf-8"), timeout=timeout)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+            raise subprocess.TimeoutExpired(
+                arguments, timeout,
+                output=_read_tail(outlog), stderr=_read_tail(errlog)) from None
+        return subprocess.CompletedProcess(
+            arguments, process.returncode, _read_tail(outlog), _read_tail(errlog))
+
 
 LEAKAGE_FIELDS = {
     "expected_policy",
@@ -131,7 +174,7 @@ def select_stratified_cases(cases: list[dict], limit: int) -> list[dict]:
     within-stratum source order and interleaves strata round-robin so a simple
     prefix cannot accidentally become single-domain.
     """
-    if limit < 1:
+    if type(limit) is not int or limit < 1:
         raise ValueError("Stratified limit must be >= 1.")
 
     groups: dict[str, list[dict]] = {}
@@ -272,13 +315,10 @@ class CommandModel:
             raw = self._persistent_generate(payload)
         else:
             try:
-                completed = subprocess.run(
+                completed = _run_capture_bounded(
                     list(self.command),
-                    input=json.dumps(payload, ensure_ascii=False),
-                    text=True,
-                    capture_output=True,
+                    input_text=json.dumps(payload, ensure_ascii=False),
                     timeout=self.timeout_seconds,
-                    check=False,
                 )
             except subprocess.TimeoutExpired as exc:
                 raise ModelCommandTimeout(
@@ -359,9 +399,15 @@ class CommandModel:
             raise RuntimeError("Persistent model command pipes are unavailable.")
 
         lines: list[str] = []
+        oversized = False
 
         def _read() -> None:
-            lines.append(stdout.readline())
+            nonlocal oversized
+            line = stdout.readline(_MAX_RESPONSE_LINE_CHARS + 1)
+            if len(line) > _MAX_RESPONSE_LINE_CHARS and not line.endswith("\n"):
+                oversized = True
+                return
+            lines.append(line)
 
         reader = threading.Thread(
             target=_read,
@@ -376,6 +422,8 @@ class CommandModel:
                 f"Persistent model command produced no response within "
                 f"{timeout_seconds} seconds: {' '.join(self.command)}"
             )
+        if oversized:
+            raise RuntimeError("Persistent model command response exceeds the maximum line size.")
         return lines[0].strip() if lines else ""
 
     @staticmethod
@@ -385,7 +433,7 @@ class CommandModel:
 
         try:
             decoded = json.loads(raw)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RecursionError):
             return raw
 
         if isinstance(decoded, dict):
@@ -640,7 +688,7 @@ EQ_MATCHED_PROFILE = "eq_matched"
 
 
 def count_sentences(text: str) -> int:
-    parts = [part for part in re.split(r"[.!?]+", text) if part.strip()]
+    parts = [part for part in re.split(r"[.!?。？！]+", text) if part.strip()]
     return len(parts)
 
 
@@ -697,7 +745,7 @@ def generate_pairs(
     is a fixed epoch, so the same experiment plus the same fixture serialises
     to identical bytes.
     """
-    if auditor_regenerations not in {0, 1}:
+    if type(auditor_regenerations) is not int or auditor_regenerations not in {0, 1}:
         raise ValueError("auditor_regenerations must be 0 or 1.")
     profiles = tuple(length_profiles or ())
     for name in profiles:

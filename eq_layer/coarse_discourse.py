@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-import urllib.request
 import zipfile
 from collections import Counter
 from dataclasses import dataclass
@@ -12,6 +11,10 @@ COARSE_DISCOURSE_URL = (
     "https://zissou.infosci.cornell.edu/convokit/datasets/"
     "reddit-coarse-discourse-corpus/reddit-coarse-discourse-corpus.zip"
 )
+
+_MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
+_MAX_ROWS = 1_000_000
+_MAX_LINE_BYTES = 16 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -31,12 +34,14 @@ class CoarseDiscourseExample:
 
 
 def download_archive() -> bytes:
-    request = urllib.request.Request(
+    from ._fetch import fetch_bytes
+
+    return fetch_bytes(
         COARSE_DISCOURSE_URL,
         headers={"User-Agent": "eq-layer-coarse-discourse/0.1"},
+        timeout=120,
+        maximum=_MAX_ARCHIVE_BYTES,
     )
-    with urllib.request.urlopen(request, timeout=120) as response:
-        return response.read()
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -58,8 +63,23 @@ def load_examples(data: bytes) -> tuple[list[CoarseDiscourseExample], list[str]]
 
         rows = []
         with archive.open(utterances_member) as fh:
-            for raw in fh:
-                rows.append(json.loads(raw.decode("utf-8")))
+            while True:
+                raw = fh.readline(_MAX_LINE_BYTES + 1)
+                if not raw:
+                    break
+                if len(raw) > _MAX_LINE_BYTES:
+                    raise ValueError(
+                        f"utterances.jsonl line exceeds {_MAX_LINE_BYTES} bytes")
+                if not raw.strip():
+                    continue
+                if len(rows) >= _MAX_ROWS:
+                    raise ValueError(
+                        f"utterances.jsonl exceeds {_MAX_ROWS} rows")
+                try:
+                    rows.append(json.loads(raw.decode("utf-8")))
+                except (UnicodeError, json.JSONDecodeError) as exc:
+                    raise ValueError(
+                        f"utterances.jsonl: invalid JSON row: {exc}") from exc
 
         text_by_id = {
             str(row.get("id") or ""): str(row.get("text") or "").strip()

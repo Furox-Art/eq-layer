@@ -22,7 +22,68 @@ EXIT_USAGE = 2
 EXIT_GATE_FAILED = 3
 EXIT_WORKLOAD_ERROR = 4
 TIMEOUT_EXIT_CODE = 124
+_MAX_MANIFEST_BYTES = 16 * 1024 * 1024
+_MAX_PROBE_BYTES = 1024 * 1024
 INHERIT = "inherit"
+
+
+def _same_document(left: Path, right: Path) -> bool:
+    try:
+        return left.resolve() == right.resolve() or (
+            left.exists() and right.exists() and left.samefile(right))
+    except OSError:
+        return left.resolve() == right.resolve()
+
+
+def _read_manifest(path: str) -> dict[str, Any]:
+    """Read one manifest under a byte cap; the result must be an object."""
+    with Path(path).open("rb") as handle:
+        raw = handle.read(_MAX_MANIFEST_BYTES + 1)
+    if len(raw) > _MAX_MANIFEST_BYTES:
+        raise ValueError(f"manifest exceeds {_MAX_MANIFEST_BYTES} bytes")
+    try:
+        parsed = json.loads(raw.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError(f"invalid manifest JSON: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError("manifest must be a JSON object")
+    return parsed
+
+
+def _digest_stream(handle: Any) -> tuple[int, str, int, str]:
+    """Return (raw_len, raw_sha256, normalized_len, normalized_sha256)."""
+    raw_hash = hashlib.sha256()
+    norm_hash = hashlib.sha256()
+    raw_len = 0
+    norm_len = 0
+    carry = b""
+    handle.seek(0)
+    while True:
+        chunk = handle.read(65536)
+        if not chunk:
+            break
+        raw_len += len(chunk)
+        raw_hash.update(chunk)
+        data = carry + chunk
+        if data.endswith(b"\r"):
+            carry = b"\r"
+            data = data[:-1]
+        else:
+            carry = b""
+        normalized = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        norm_len += len(normalized)
+        norm_hash.update(normalized)
+    if carry:
+        norm_len += 1
+        norm_hash.update(b"\n")
+    return raw_len, raw_hash.hexdigest(), norm_len, norm_hash.hexdigest()
+
+
+def _read_tail(handle: Any, limit: int) -> bytes:
+    handle.seek(0, os.SEEK_END)
+    size = handle.tell()
+    handle.seek(max(0, size - limit))
+    return handle.read(min(size, limit))
 THREAD_VARIABLES = (
     "OMP_NUM_THREADS",
     "OPENBLAS_NUM_THREADS",
@@ -118,15 +179,15 @@ def hash_artifacts(root: Path) -> list[dict[str, Any]]:
     )
     for path in files:
         relative = path.relative_to(root).as_posix()
-        payload = path.read_bytes()
-        normalized = payload.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        with path.open("rb") as handle:
+            raw_len, raw_sha, norm_len, norm_sha = _digest_stream(handle)
         records.append(
             {
                 "path": relative,
-                "bytes": len(normalized),
-                "sha256": hashlib.sha256(normalized).hexdigest(),
-                "raw_bytes": len(payload),
-                "raw_sha256": hashlib.sha256(payload).hexdigest(),
+                "bytes": norm_len,
+                "sha256": norm_sha,
+                "raw_bytes": raw_len,
+                "raw_sha256": raw_sha,
             }
         )
     return records
@@ -167,23 +228,39 @@ def variant_environment(
     return env
 
 
+def _run_probe_capture(
+    command: list[str], env: dict[str, str], timeout: float
+) -> tuple[int, bytes, bytes]:
+    """Run a probe spooling output to temp files; return (rc, stdout, stderr tail)."""
+    with tempfile.TemporaryFile(mode="w+b") as outlog, \
+            tempfile.TemporaryFile(mode="w+b") as errlog:
+        process = subprocess.Popen(
+            command, env=env, stdin=subprocess.DEVNULL,
+            stdout=outlog, stderr=errlog)
+        returncode = process.wait(timeout=timeout)
+        return returncode, _read_tail(outlog, _MAX_PROBE_BYTES), _read_tail(errlog, 65536)
+
+
 def probe_threads(threads: int, timeout: float) -> dict[str, Any]:
     try:
-        completed = subprocess.run(
+        returncode, stdout, stderr = _run_probe_capture(
             [sys.executable, "-c", THREAD_PROBE],
-            env=variant_environment("0", threads),
-            capture_output=True,
-            timeout=timeout,
-            check=False,
+            variant_environment("0", threads),
+            timeout,
         )
     except subprocess.TimeoutExpired:
         return {"requested_threads": threads, "error": "thread probe timed out"}
-    if completed.returncode != 0:
+    if returncode != 0:
         return {
             "requested_threads": threads,
-            "error": completed.stderr.decode("utf-8", "replace")[-500:],
+            "error": stderr.decode("utf-8", "replace")[-500:],
         }
-    report: dict[str, Any] = json.loads(completed.stdout.decode("utf-8"))
+    try:
+        report: dict[str, Any] = json.loads(stdout.decode("utf-8"))
+    except (UnicodeError, ValueError, RecursionError):
+        return {"requested_threads": threads, "error": "thread probe output was not valid JSON"}
+    if not isinstance(report, dict) or not isinstance(report.get("environment"), dict):
+        return {"requested_threads": threads, "error": "thread probe output is missing environment"}
     report["requested_threads"] = threads
     report["environment_matches_request"] = all(
         report["environment"][name] == str(threads) for name in THREAD_VARIABLES
@@ -194,21 +271,24 @@ def probe_threads(threads: int, timeout: float) -> dict[str, Any]:
 def probe_environment(locale: str, timezone: str, timeout: float) -> dict[str, Any]:
     requested = {"requested_locale": locale, "requested_timezone": timezone}
     try:
-        completed = subprocess.run(
+        returncode, stdout, stderr = _run_probe_capture(
             [sys.executable, "-c", ENVIRONMENT_PROBE],
-            env=variant_environment("0", 1, locale, timezone),
-            capture_output=True,
-            timeout=timeout,
-            check=False,
+            variant_environment("0", 1, locale, timezone),
+            timeout,
         )
     except subprocess.TimeoutExpired:
         return {**requested, "error": "environment probe timed out"}
-    if completed.returncode != 0:
+    if returncode != 0:
         return {
             **requested,
-            "error": completed.stderr.decode("utf-8", "replace")[-500:],
+            "error": stderr.decode("utf-8", "replace")[-500:],
         }
-    report: dict[str, Any] = json.loads(completed.stdout.decode("utf-8"))
+    try:
+        report: dict[str, Any] = json.loads(stdout.decode("utf-8"))
+    except (UnicodeError, ValueError, RecursionError):
+        return {**requested, "error": "environment probe output was not valid JSON"}
+    if not isinstance(report, dict) or not isinstance(report.get("environment"), dict):
+        return {**requested, "error": "environment probe output is missing environment"}
     report.update(requested)
     report["environment_matches_request"] = all(
         report["environment"][name] == (None if locale == INHERIT else locale)
@@ -287,21 +367,30 @@ def run_variant(
         env = variant_environment(seed, threads, locale, timezone)
         env["DETERMINISM_ARTIFACT_DIR"] = artifact_dir
         started = time.perf_counter()
-        try:
-            completed = subprocess.run(
+        # Spool output to temp files: capture_output would buffer an
+        # unbounded workload flood in memory inside the timeout window.
+        with tempfile.TemporaryFile(mode="w+b") as outlog, \
+                tempfile.TemporaryFile(mode="w+b") as errlog:
+            process = subprocess.Popen(
                 command,
                 cwd=str(cwd) if cwd else None,
                 env=env,
-                capture_output=True,
-                timeout=timeout,
-                check=False,
+                stdin=subprocess.DEVNULL,
+                stdout=outlog,
+                stderr=errlog,
             )
-            stdout, stderr = completed.stdout, completed.stderr
-            exit_code, timed_out = completed.returncode, False
-        except subprocess.TimeoutExpired as exc:
-            stdout = exc.stdout or b""
-            stderr = exc.stderr or b""
-            exit_code, timed_out = TIMEOUT_EXIT_CODE, True
+            try:
+                exit_code = process.wait(timeout=timeout)
+                timed_out = False
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                exit_code, timed_out = TIMEOUT_EXIT_CODE, True
+            stdout_bytes, raw_sha, _norm_len, norm_sha = _digest_stream(outlog)
+            stderr_tail = ""
+            if exit_code != 0:
+                stderr_tail = _read_tail(errlog, 65536).decode(
+                    "utf-8", "replace")[-2000:]
         artifacts = hash_artifacts(Path(artifact_dir))
     record: dict[str, Any] = {
         "hash_seed": seed,
@@ -312,14 +401,14 @@ def run_variant(
         "exit_code": exit_code,
         "timed_out": timed_out,
         "duration_seconds": round(time.perf_counter() - started, 3),
-        "stdout_bytes": len(stdout),
-        "stdout_sha256": normalized_bytes_digest(stdout),
-        "stdout_raw_sha256": hashlib.sha256(stdout).hexdigest(),
+        "stdout_bytes": stdout_bytes,
+        "stdout_sha256": norm_sha,
+        "stdout_raw_sha256": raw_sha,
         "artifacts": artifacts,
         "artifacts_sha256": artifacts_digest(artifacts),
     }
     if exit_code != 0:
-        record["stderr_tail"] = stderr.decode("utf-8", "replace")[-2000:]
+        record["stderr_tail"] = stderr_tail
     return record
 
 
@@ -342,6 +431,9 @@ def command_run(args: argparse.Namespace) -> int:
     workload = Path(args.workload).resolve()
     if not workload.is_file():
         print(f"workload not found: {workload}", file=sys.stderr)
+        return EXIT_USAGE
+    if _same_document(Path(args.out), workload):
+        print("output must not overwrite the workload", file=sys.stderr)
         return EXIT_USAGE
     cwd = Path(args.cwd).resolve() if args.cwd else None
     runs = []
@@ -475,6 +567,8 @@ def workload_identity(manifest: dict[str, Any]) -> dict[str, Any]:
 
 def manifest_errors(manifest: dict[str, Any], label: str) -> list[str]:
     errors = []
+    if not isinstance(manifest, dict):
+        return [f"{label}: manifest must be a JSON object"]
     if manifest.get("audit") != "determinism-matrix":
         errors.append(f"{label}: unsupported audit {manifest.get('audit')!r}")
     if manifest.get("schema_version") != SCHEMA_VERSION:
@@ -486,10 +580,17 @@ def manifest_errors(manifest: dict[str, Any], label: str) -> list[str]:
     if not isinstance(runs, list) or not runs:
         errors.append(f"{label}: no runs recorded")
         return errors
-    for run in runs:
+    for index, run in enumerate(runs):
+        if not isinstance(run, dict):
+            errors.append(f"{label}: run {index} must be an object")
+            continue
         if run.get("exit_code") != 0 or run.get("timed_out"):
+            try:
+                key = variant_key(run)
+            except (KeyError, TypeError):
+                key = "<unknown variant>"
             errors.append(
-                f"{label}: variant {variant_key(run)} exited {run.get('exit_code')}"
+                f"{label}: variant {key} exited {run.get('exit_code')}"
             )
     return errors
 
@@ -525,8 +626,18 @@ def render_report(report: dict[str, Any], out: str | None) -> None:
 
 
 def command_compare(args: argparse.Namespace) -> int:
-    baseline = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
-    candidate = json.loads(Path(args.candidate).read_text(encoding="utf-8"))
+    if args.out and (
+        _same_document(Path(args.out), Path(args.baseline))
+        or _same_document(Path(args.out), Path(args.candidate))
+    ):
+        print("output must not overwrite an input manifest", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        baseline = _read_manifest(args.baseline)
+        candidate = _read_manifest(args.candidate)
+    except (OSError, ValueError, RecursionError) as exc:
+        print(f"could not read manifests: {exc}", file=sys.stderr)
+        return EXIT_USAGE
     errors = manifest_errors(baseline, "baseline") + manifest_errors(
         candidate, "candidate"
     )
@@ -548,7 +659,11 @@ def command_compare(args: argparse.Namespace) -> int:
             "mismatches": [],
             "identical": False,
         }
-        render_report(report, args.out)
+        try:
+            render_report(report, args.out)
+        except OSError as exc:
+            print(f"could not write report: {exc}", file=sys.stderr)
+            return EXIT_USAGE
         for error in errors:
             print(error, file=sys.stderr)
         return EXIT_USAGE
@@ -593,7 +708,11 @@ def command_compare(args: argparse.Namespace) -> int:
         "mismatches": mismatches,
         "identical": identical,
     }
-    render_report(report, args.out)
+    try:
+        render_report(report, args.out)
+    except OSError as exc:
+        print(f"could not write report: {exc}", file=sys.stderr)
+        return EXIT_USAGE
     if not shared:
         print("no shared variants to compare", file=sys.stderr)
         return EXIT_USAGE

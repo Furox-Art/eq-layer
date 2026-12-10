@@ -10,6 +10,10 @@ from dataclasses import asdict
 from ._deps import ML_INSTALL_COMMAND, OptionalDependencyError, ml_extra_available
 from .json_contract import loads as strict_json_loads
 
+_MAX_INPUT_BYTES = 16 * 1024 * 1024
+_MAX_MESSAGES = 10_000
+_MAX_MESSAGE_CHARS = 1_000_000
+
 
 def _load_messages(raw: str) -> list[dict]:
     payload = strict_json_loads(raw)
@@ -17,6 +21,9 @@ def _load_messages(raw: str) -> list[dict]:
         payload = payload.get("messages")
     if not isinstance(payload, list) or not payload:
         raise ValueError("Input must be a non-empty JSON list or {messages:[...]}.")
+    if len(payload) > _MAX_MESSAGES:
+        raise ValueError(
+            f"message count {len(payload)} exceeds the maximum of {_MAX_MESSAGES}")
     messages: list[dict] = []
     for index, item in enumerate(payload):
         if not isinstance(item, dict):
@@ -27,6 +34,10 @@ def _load_messages(raw: str) -> list[dict]:
             raise ValueError(f"message {index} has unsupported role {role!r}")
         if not isinstance(content, str):
             raise ValueError(f"message {index} content must be a string")
+        if len(content) > _MAX_MESSAGE_CHARS:
+            raise ValueError(
+                f"message {index} content exceeds the maximum of "
+                f"{_MAX_MESSAGE_CHARS} characters")
         if not content.strip():
             raise ValueError(f"message {index} has empty content")
         try:
@@ -121,7 +132,27 @@ def _full_route(messages: list[dict], affect_model: str, subtext_model: str) -> 
 
 
 def _route(args: argparse.Namespace) -> int:
-    raw = args.messages_json if args.messages_json is not None else sys.stdin.read()
+    if args.messages_json is not None:
+        raw = args.messages_json
+        if len(raw) > _MAX_INPUT_BYTES:
+            raise ValueError(
+                f"transcript JSON exceeds the maximum of {_MAX_INPUT_BYTES} bytes")
+    else:
+        buffer = getattr(sys.stdin, "buffer", None)
+        if buffer is not None:
+            raw_bytes = buffer.read(_MAX_INPUT_BYTES + 1)
+            if len(raw_bytes) > _MAX_INPUT_BYTES:
+                raise ValueError(
+                    f"transcript JSON exceeds the maximum of {_MAX_INPUT_BYTES} bytes")
+            raw = raw_bytes.decode("utf-8")
+        else:
+            # Text-mode stdin (e.g. io.StringIO in tests/embeddings): the
+            # character count bounds the UTF-8 byte count closely enough
+            # for a CLI input cap.
+            raw = sys.stdin.read(_MAX_INPUT_BYTES + 1)
+            if len(raw) > _MAX_INPUT_BYTES:
+                raise ValueError(
+                    f"transcript JSON exceeds the maximum of {_MAX_INPUT_BYTES} bytes")
     if not raw.strip():
         raise ValueError("Provide transcript JSON with --messages-json or stdin")
     messages = _load_messages(raw)
@@ -185,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
         # without dumping the usage block on top of the actionable message.
         print(f"{parser.prog}: error: {exc}", file=sys.stderr)
         return 2
-    except (ValueError, json.JSONDecodeError, ImportError) as exc:
+    except (ValueError, json.JSONDecodeError, ImportError, OSError) as exc:
         # ArgumentParser.error terminates with SystemExit(2).
         parser.error(str(exc))
         return 2  # pragma: no cover - parser.error raises SystemExit

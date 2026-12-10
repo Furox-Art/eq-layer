@@ -13,6 +13,7 @@ field.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -70,6 +71,13 @@ def _check(
             f"expected {_type_names(accepted)}, got {type(value).__name__}",
             path,
         )
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            number = float(value)
+        except OverflowError as exc:
+            raise ModelStateError(model, field, "must be a finite number", path) from exc
+        if not math.isfinite(number):
+            raise ModelStateError(model, field, "must be a finite number", path)
 
 
 def validate_state(

@@ -29,9 +29,18 @@ when an `eval/` or `tools/` entry point calls them explicitly:
 
 | Module | Endpoint | Integrity check |
 |---|---|---|
-| `eq_layer/coarse_discourse.py` | `zissou.infosci.cornell.edu` | None. The downloaded zip is parsed as untrusted input. |
+| `eq_layer/coarse_discourse.py` | `zissou.infosci.cornell.edu` | `eval/coarse_disagreement_eval.py` compares the archive to `COARSE_DISCOURSE_ARCHIVE_SHA256` before parsing; `download_archive()` itself does not verify. Row/line and total size are capped. |
 | `eq_layer/dbdc3.py` | `dbd-challenge.github.io` | `eval/dbdc3_breakdown_eval.py` compares the archive to `DBDC3_ARCHIVE_SHA256` before parsing; `download_archive()` itself does not verify. |
-| `eq_layer/dialogbank_iso.py` | `dialogbank.lsv.uni-saarland.de` | None. Fetched pages and XML are parsed as untrusted input. |
+| `eq_layer/dialogbank_iso.py` | `dialogbank.lsv.uni-saarland.de` | None. Fetched pages and XML are parsed as untrusted input; the fetch size is capped. |
+
+Training/evaluation entry points also download pinned datasets explicitly,
+each through the same bounded fetcher (`eq_layer/_fetch.py`: total deadline
+plus hard byte cap): EmoBank (`raw.githubusercontent.com`, via
+`tools/train_emobank_affect.py` and `eval/emobank_affect_eval.py`),
+XDailyDialog (`raw.githubusercontent.com`, via
+`tools/train_xdailydialog_subtext.py` and `eval/xdailydialog_subtext_eval.py`),
+and `tools/build_ab_heldout.py` (EmpatheticDialogues from
+`dl.fbaipublicfiles.com`, Taskmaster from `raw.githubusercontent.com`).
 
 Running the evaluation harness therefore needs network access and trusts those
 hosts to serve the data the harness expects. The installed library used in a

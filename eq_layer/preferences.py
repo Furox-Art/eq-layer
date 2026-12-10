@@ -24,6 +24,33 @@ STRONG_ENGLISH_STYLE_PATTERN = re.compile(
     r"\b(?:keep|make)\s+(?:your\s+)?responses?\b|\brespond\b.*\b(?:brief|concise|direct)\b",
     re.IGNORECASE,
 )
+_KEEP_RESPONSES_PATTERN = re.compile(
+    r"\b(?:keep|make)\s+(?:your\s+)?responses?\b",
+    re.IGNORECASE,
+)
+
+
+def _strong_style(text: str) -> bool:
+    """Token-subsequence version of the strong-style patterns.
+
+    The regex forms use ``.*`` between anchor words, which backtracks
+    quadratically on repeated prefixes ("benimle " * n with no suffix).
+    Per-line token scans are linear and keep the same word-boundary
+    semantics (``\\w+`` tokens, same-line only, as with ``.*``).
+    """
+    for line in text.splitlines():
+        tokens = re.findall(r"\w+", line.casefold())
+        for anchor, targets in (
+            ("benimle", ("konuş",)),
+            ("respond", ("brief", "concise", "direct")),
+        ):
+            try:
+                start = tokens.index(anchor)
+            except ValueError:
+                continue
+            if any(target in tokens[start + 1:] for target in targets):
+                return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -50,7 +77,7 @@ def _session_scoped(text: str) -> bool:
     if any(re.search(pattern, low) for pattern in SESSION_SCOPE_PATTERNS):
         return True
     return bool(
-        STRONG_TURKISH_STYLE_PATTERN.search(low) or STRONG_ENGLISH_STYLE_PATTERN.search(low)
+        _strong_style(low) or _KEEP_RESPONSES_PATTERN.search(low)
     )
 
 

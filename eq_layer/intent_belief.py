@@ -5,6 +5,16 @@ import numbers
 from dataclasses import dataclass
 
 
+def _is_finite_real(value: object) -> bool:
+    """Finite-real check that survives huge ints (float() would overflow)."""
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
+
+
 INTENT_LABELS = (
     "action_request",
     "status_check",
@@ -100,11 +110,7 @@ class IntentBelief:
         raw: dict[str, float] = {}
         for label in INTENT_LABELS:
             value = values.get(label, 0.0)
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, numbers.Real)
-                or not math.isfinite(value)
-            ):
+            if not _is_finite_real(value):
                 raise ValueError(f"Intent probability for {label!r} must be a finite number")
             raw[label] = max(0.0, float(value))
         total = sum(raw.values())
@@ -189,11 +195,7 @@ def fuse_dialogue_evidence(
     weights = {label: 1.0 for label in INTENT_LABELS}
     evidence: list[str] = []
 
-    if (
-        isinstance(act_confidence, bool)
-        or not isinstance(act_confidence, numbers.Real)
-        or not math.isfinite(act_confidence)
-    ):
+    if not _is_finite_real(act_confidence):
         raise ValueError("act_confidence must be a finite number")
     confidence = max(0.0, min(1.0, float(act_confidence)))
     if dialogue_act == "inform":

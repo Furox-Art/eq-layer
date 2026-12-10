@@ -4,7 +4,7 @@
     "llm_in_measured_path": false,
     "learned_adapters_available": true,
     "affect_adapter": "heuristic structural (no EmoBank artifact bundled)",
-    "note": "No LLM call is measured. The layer emits a control decision that is injected into the decode path; token generation is the model's cost, not the layer's. The added latency is the layer's own deterministic compute."
+    "note": "No LLM call is measured. The layer emits a control decision that is injected into the prompt context conditioning generation (no token- or decode-time intervention); token generation is the model's cost, not the layer's. The added latency is the layer's own deterministic compute. (Wording corrected 2026-12-10.)"
   },
   "environment": {
     "python": "3.14.7",

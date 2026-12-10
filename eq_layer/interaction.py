@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Any
 
 from .i18n import CORRECTION_MARKERS
 from .textnorm import normalise_plain as _normalise
@@ -99,28 +100,32 @@ def _extract_replacement(text: str) -> str:
     return max(matches, key=lambda item: item[0])[1]
 
 
-def _last_assistant_before(messages: list[dict], index: int) -> int | None:
+def _last_assistant_before(messages: list[dict[str, Any]], index: int) -> int | None:
     for cursor in range(index - 1, -1, -1):
         if messages[cursor].get("role") == "assistant":
             return cursor
     return None
 
 
-def _correction_events(messages: list[dict]) -> list[tuple[int, int]]:
+def _correction_events(messages: list[dict[str, Any]]) -> list[tuple[int, int]]:
     events: list[tuple[int, int]] = []
+    last_assistant_index: int | None = None
     for index, message in enumerate(messages):
-        if message.get("role") != "user":
+        role = message.get("role")
+        if role == "assistant":
+            last_assistant_index = index
+            continue
+        if role != "user":
             continue
         text = str(message.get("content", ""))
         if not _has_correction(text):
             continue
-        assistant_index = _last_assistant_before(messages, index)
-        if assistant_index is not None:
-            events.append((index, assistant_index))
+        if last_assistant_index is not None:
+            events.append((index, last_assistant_index))
     return events
 
 
-def _clarification_count(messages: list[dict]) -> int:
+def _clarification_count(messages: list[dict[str, Any]]) -> int:
     """Count assistant turns that visibly ask for clarification.
 
     A question mark is only treated as a structural proxy. It is not labelled
@@ -129,22 +134,27 @@ def _clarification_count(messages: list[dict]) -> int:
     """
 
     count = 0
-    for index, message in enumerate(messages):
-        if message.get("role") != "assistant":
+    seen_user = False
+    for message in messages:
+        role = message.get("role")
+        if role == "user":
+            seen_user = True
+            continue
+        if role != "assistant":
             continue
         text = str(message.get("content", ""))
-        if "?" not in text:
-            continue
-        if any(
-            previous.get("role") == "user"
-            for previous in messages[:index]
-        ):
+        if "?" in text and seen_user:
             count += 1
     return count
 
 
-def infer_repair_state(messages: list[dict]) -> RepairState:
-    events = _correction_events(messages)
+def infer_repair_state(messages: list[dict[str, Any]]) -> RepairState:
+    return _repair_state_from_events(messages, _correction_events(messages))
+
+
+def _repair_state_from_events(
+    messages: list[dict[str, Any]], events: list[tuple[int, int]]
+) -> RepairState:
     if not messages:
         return RepairState(active=False, evidence=("empty_transcript",))
 
@@ -235,9 +245,9 @@ def infer_repair_state(messages: list[dict]) -> RepairState:
     )
 
 
-def _quality_components(messages: list[dict]) -> tuple[float, int, int, int, tuple[str, ...]]:
+def _quality_components(messages: list[dict[str, Any]]) -> tuple[float, int, int, int, tuple[str, ...]]:
     events = _correction_events(messages)
-    repair = infer_repair_state(messages)
+    repair = _repair_state_from_events(messages, events)
     clarification_count = _clarification_count(messages)
 
     # Repeated failure means multiple structurally observed user->assistant
@@ -277,7 +287,7 @@ def _quality_components(messages: list[dict]) -> tuple[float, int, int, int, tup
     )
 
 
-def infer_interaction_quality(messages: list[dict]) -> InteractionQualityState:
+def infer_interaction_quality(messages: list[dict[str, Any]]) -> InteractionQualityState:
     (
         current,
         repeated_failure_count,

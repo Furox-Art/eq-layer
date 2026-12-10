@@ -16,12 +16,24 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from eq_layer.json_contract import loads as strict_json_loads  # noqa: E402
 from eq_layer.response_experiment import validate_experiment_cases  # noqa: E402
 
 
 def load(path: str | Path) -> list[dict]:
-    with open(path, encoding="utf-8") as fh:
-        return [json.loads(line) for line in fh if line.strip()]
+    rows: list[dict] = []
+    with open(path, "rb") as fh:
+        for lineno, raw_line in enumerate(fh, start=1):
+            if not raw_line.strip():
+                continue
+            try:
+                row = strict_json_loads(raw_line.decode("utf-8"))
+            except (UnicodeError, ValueError) as exc:
+                raise ValueError(f"{path}:{lineno}: invalid JSON case: {exc}") from exc
+            if not isinstance(row, dict):
+                raise ValueError(f"{path}:{lineno}: JSON case must be an object")
+            rows.append(row)
+    return rows
 
 
 def main() -> int:

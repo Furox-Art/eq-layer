@@ -209,11 +209,20 @@ def specificity_score(response: str, case: dict) -> float:
     This is the metric that fails the most when the scorer is loose, so it is
     the one to improve first if these numbers look good for the wrong reasons.
     """
-    expected = [normalise_match(w) for w in case.get("expected_concepts", [])]
-    if not expected:
+    raw_expected = case.get("expected_concepts", [])
+    if isinstance(raw_expected, (str, bytes)) or not isinstance(raw_expected, (list, tuple)):
+        raise ValueError("expected_concepts must be a list of strings")
+    concepts: list[str] = []
+    for item in raw_expected:
+        if not isinstance(item, str):
+            raise ValueError("expected_concepts entries must be strings")
+        normalised = normalise_match(item)
+        if normalised:
+            concepts.append(normalised)
+    if not concepts:
         return 0.0
     haystack = f" {normalise_match(response)} "
-    return round(sum(1 for w in expected if w and f" {w} " in haystack) / len(expected), 3)
+    return round(sum(1 for w in concepts if f" {w} " in haystack) / len(concepts), 3)
 
 
 def genericness_score(response: str) -> float:

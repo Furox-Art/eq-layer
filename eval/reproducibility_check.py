@@ -26,11 +26,15 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
+import queue
 import shlex
 import subprocess
 import sys
+import threading
+import time
 
 PAYLOAD = {
     "model_id": "Qwen/Qwen2.5-0.5B-Instruct",
@@ -58,7 +62,9 @@ def request(command: list[str], payload: dict) -> str:
     return json.loads(completed.stdout.strip().splitlines()[-1])["text"]
 
 
-def persistent_requests(command: list[str], payload: dict, repeats: int) -> list[str]:
+def persistent_requests(
+    command: list[str], payload: dict, repeats: int, timeout: float = 120
+) -> list[str]:
     process = subprocess.Popen(
         command,
         stdin=subprocess.PIPE,
@@ -68,15 +74,36 @@ def persistent_requests(command: list[str], payload: dict, repeats: int) -> list
         bufsize=1,
     )
     assert process.stdin is not None and process.stdout is not None
+    lines: queue.Queue[str | None] = queue.Queue()
+
+    def _pump() -> None:
+        try:
+            for line in process.stdout:  # type: ignore[union-attr]
+                lines.put(line)
+        finally:
+            lines.put(None)
+
+    threading.Thread(target=_pump, daemon=True).start()
     out = []
+    deadline = time.monotonic() + timeout
     try:
         for _ in range(repeats):
             process.stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
             process.stdin.flush()
-            line = process.stdout.readline().strip()
-            out.append(json.loads(line)["text"])
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"model command timed out after {timeout:g} seconds")
+            try:
+                line = lines.get(timeout=remaining)
+            except queue.Empty:
+                raise TimeoutError(
+                    f"model command timed out after {timeout:g} seconds") from None
+            if line is None:
+                raise RuntimeError("model command exited without responding")
+            out.append(json.loads(line.strip())["text"])
     finally:
-        process.stdin.close()
+        with contextlib.suppress(OSError):
+            process.stdin.close()
         process.terminate()
         try:
             process.wait(timeout=30)
@@ -99,6 +126,8 @@ def main() -> int:
         ),
     )
     args = parser.parse_args()
+    if type(args.repeats) is not int or args.repeats < 1:
+        parser.error("--repeats must be a positive integer")
 
     command = shlex.split(args.model_command)
 

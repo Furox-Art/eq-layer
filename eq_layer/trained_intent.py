@@ -5,12 +5,13 @@ from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from importlib import resources
 from pathlib import Path
-from typing import Iterable
+from typing import Any, Iterable
 
 from ._deps import missing_joblib, missing_ml_dependency
 from .intent import HeuristicIntent, IntentState
 from .intent_belief import IntentBelief, decide_intent_action, fuse_dialogue_evidence
-from .model_state import FITTED, validate_state
+from .json_contract import loads as strict_json_loads
+from .model_state import FITTED, ModelStateError, validate_state
 
 
 def build_pipeline():
@@ -53,15 +54,39 @@ def build_pipeline():
     return Pipeline([("features", features), ("classifier", classifier)])
 
 
-def load_jsonl_records(path: str | Path) -> list[dict]:
-    with open(path, encoding="utf-8") as fh:
-        return [json.loads(line) for line in fh if line.strip()]
+def load_jsonl_records(path: str | Path) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    with open(path, "rb") as fh:
+        for lineno, raw_line in enumerate(fh, start=1):
+            if not raw_line.strip():
+                continue
+            try:
+                row = strict_json_loads(raw_line.decode("utf-8"))
+            except (UnicodeError, ValueError) as exc:
+                raise ValueError(f"{path}:{lineno}: invalid JSON record: {exc}") from exc
+            if not isinstance(row, dict):
+                raise ValueError(f"{path}:{lineno}: JSON record must be an object")
+            records.append(row)
+    return records
 
 
-def bundled_training_records() -> list[dict]:
+def bundled_training_records() -> list[dict[str, Any]]:
     data = resources.files("eq_layer").joinpath("data", "intent_train.jsonl")
-    with data.open("r", encoding="utf-8") as fh:
-        return [json.loads(line) for line in fh if line.strip()]
+    records: list[dict[str, Any]] = []
+    with data.open("rb") as fh:
+        for lineno, raw_line in enumerate(fh, start=1):
+            if not raw_line.strip():
+                continue
+            try:
+                row = strict_json_loads(raw_line.decode("utf-8"))
+            except (UnicodeError, ValueError) as exc:
+                raise ValueError(
+                    f"intent_train.jsonl:{lineno}: invalid JSON record: {exc}") from exc
+            if not isinstance(row, dict):
+                raise ValueError(
+                    f"intent_train.jsonl:{lineno}: JSON record must be an object")
+            records.append(row)
+    return records
 
 
 def bundled_records_path() -> Path:
@@ -267,8 +292,11 @@ class TrainedIntent:
         current = user_turns[-1].strip() if user_turns else ""
 
         act = getattr(signals, "act", None) if signals is not None else None
+        # Pass the raw value through: fuse_dialogue_evidence owns the
+        # bool/finiteness validation (float() here would coerce True/"0.5"
+        # past it and overflow on huge ints).
         act_confidence = (
-            float(getattr(signals, "act_confidence", 0.0))
+            getattr(signals, "act_confidence", 0.0)
             if signals is not None
             else 0.0
         )
@@ -358,9 +386,16 @@ class TrainedIntent:
                 "training_examples": (int,),
             },
         )
+        training_examples = int(payload.get("training_examples", 0))
+        if not 0 <= training_examples <= 10**9:
+            # Pickle ints bypass JSON's digit cap; an unbounded value would
+            # later explode evidence formatting with a digit-limit error.
+            raise ModelStateError(
+                "TrainedIntent", "training_examples",
+                "must be between 0 and 1000000000", path)
         return cls(
             confidence_threshold=float(payload["confidence_threshold"]),
             margin_threshold=float(payload.get("margin_threshold", 0.08)),
             model=payload["model"],
-            training_examples=int(payload.get("training_examples", 0)),
+            training_examples=training_examples,
         )

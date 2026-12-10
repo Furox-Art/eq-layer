@@ -332,6 +332,16 @@ def test_readme_steering_claim_is_prompt_level_not_decode_path() -> None:
     index = (REPO_ROOT / "docs" / "index.md").read_text(encoding="utf-8")
     for document in (README, index):
         assert "decode path" not in document.lower()
+    # The A/B latency surfaces must describe the same prompt-level steering:
+    # docs/AB_LATENCY_BENCHMARK.md, the harness docstring/note template, and
+    # the committed machine-readable record all say where the decision lands.
+    benchmark_doc = (REPO_ROOT / "docs" / "AB_LATENCY_BENCHMARK.md").read_text(encoding="utf-8")
+    latency_harness = (REPO_ROOT / "eval" / "ab_latency_eval.py").read_text(encoding="utf-8")
+    latency_record = (REPO_ROOT / "eval" / "results" / "ab-latency.json").read_text(encoding="utf-8")
+    for document in (benchmark_doc, latency_harness, latency_record):
+        assert "injected into the decode path" not in document.lower()
+    assert "prompt context" in benchmark_doc
+    assert "prompt context" in latency_harness
 
 
 def test_steer_logit_bias_is_an_unused_placeholder() -> None:

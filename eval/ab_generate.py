@@ -131,6 +131,11 @@ def main() -> int:
         )
 
     cases_path = Path(args.cases).resolve()
+    for _out in (args.pairs, args.manifest):
+        if Path(_out).resolve() == cases_path:
+            parser.error("output paths must differ from the cases input")
+    if Path(args.pairs).resolve() == Path(args.manifest).resolve():
+        parser.error("pairs and manifest outputs must differ")
     if cases_path == DEVELOPMENT_CASES and not args.allow_development_cases:
         parser.error(
             "eval/cases.jsonl is a development set. "

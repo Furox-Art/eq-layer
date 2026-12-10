@@ -3,13 +3,17 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-import urllib.request
 import zipfile
 from collections import Counter
 from dataclasses import dataclass
 
+from .json_contract import loads as strict_json_loads
+
 DBDC3_URL = "https://dbd-challenge.github.io/dbdc3/data/DBDC3.zip"
 DBDC3_ARCHIVE_SHA256 = "736229795dc3732f8e6bb421f094dc820ef944fef9d9d320d4110ef992b60e85"
+
+_MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
+_MAX_MEMBER_BYTES = 64 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -49,12 +53,14 @@ class BreakdownTurn:
 
 
 def download_archive() -> bytes:
-    request = urllib.request.Request(
+    from ._fetch import fetch_bytes
+
+    return fetch_bytes(
         DBDC3_URL,
         headers={"User-Agent": "eq-layer-dbdc3-audit/0.1"},
+        timeout=120,
+        maximum=_MAX_ARCHIVE_BYTES,
     )
-    with urllib.request.urlopen(request, timeout=120) as response:
-        return response.read()
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -115,7 +121,13 @@ def parse_english_turns(data: bytes) -> tuple[list[BreakdownTurn], dict]:
 
         for member in english:
             with archive.open(member) as fh:
-                payload = json.load(fh)
+                raw = fh.read(_MAX_MEMBER_BYTES + 1)
+            if len(raw) > _MAX_MEMBER_BYTES:
+                raise ValueError(f"{member}: exceeds {_MAX_MEMBER_BYTES} bytes")
+            try:
+                payload = strict_json_loads(raw.decode("utf-8"))
+            except (UnicodeError, ValueError) as exc:
+                raise ValueError(f"{member}: invalid JSON: {exc}") from exc
 
             dialogues = payload if isinstance(payload, list) else [payload]
             for dialogue in dialogues:
@@ -143,12 +155,16 @@ def parse_english_turns(data: bytes) -> tuple[list[BreakdownTurn], dict]:
                             if label in {"O", "T", "X"}:
                                 counts[label] += 1
                         if counts:
+                            raw_index = turn.get("turn-index", position)
+                            if type(raw_index) is not int:
+                                raise ValueError(
+                                    f"{member}: turn-index must be an integer")
                             turns.append(
                                 BreakdownTurn(
                                     source_file=member,
                                     split=_split_from_member(member),
                                     dialogue_id=did,
-                                    turn_index=int(turn.get("turn-index", position)),
+                                    turn_index=raw_index,
                                     text=text,
                                     context=tuple(history[-3:]),
                                     counts=dict(counts),

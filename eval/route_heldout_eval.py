@@ -89,8 +89,21 @@ GOLD_QUESTIONS = (
 
 
 def load_cases(path: str) -> list[dict]:
-    with open(path, encoding="utf-8") as handle:
-        return [json.loads(line) for line in handle if line.strip()]
+    from eq_layer.json_contract import loads as strict_json_loads
+
+    cases: list[dict] = []
+    with open(path, "rb") as handle:
+        for lineno, raw_line in enumerate(handle, start=1):
+            if not raw_line.strip():
+                continue
+            try:
+                row = strict_json_loads(raw_line.decode("utf-8"))
+            except (UnicodeError, ValueError) as exc:
+                raise ValueError(f"{path}:{lineno}: invalid JSON case: {exc}") from exc
+            if not isinstance(row, dict):
+                raise ValueError(f"{path}:{lineno}: JSON case must be an object")
+            cases.append(row)
+    return cases
 
 
 def route_case(pipeline: FullEQPipeline, case: dict) -> dict:

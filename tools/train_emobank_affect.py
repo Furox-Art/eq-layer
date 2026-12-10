@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import argparse
 import tempfile
-import urllib.request
 from pathlib import Path
 
+from eq_layer._fetch import download_file
 from eq_layer.trained_affect import EMOBANK_URL, TrainedAffect
+
+_MAX_BYTES = 64 * 1024 * 1024
 
 
 def main() -> int:
@@ -26,7 +28,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="eq-layer-emobank-") as tmp:
         csv_path = Path(tmp) / "emobank.csv"
-        urllib.request.urlretrieve(EMOBANK_URL, csv_path)
+        download_file(EMOBANK_URL, csv_path, maximum=_MAX_BYTES)
         model = TrainedAffect.from_emobank(csv_path, split="train")
         model.save(output)
 

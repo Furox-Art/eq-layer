@@ -205,8 +205,11 @@ class TransformerIntent:
         current = user_turns[-1].strip() if user_turns else ""
 
         act = getattr(signals, "act", None) if signals is not None else None
+        # Pass the raw value through: fuse_dialogue_evidence owns the
+        # bool/finiteness validation (float() here would coerce True/"0.5"
+        # past it and overflow on huge ints).
         act_confidence = (
-            float(getattr(signals, "act_confidence", 0.0))
+            getattr(signals, "act_confidence", 0.0)
             if signals is not None
             else 0.0
         )

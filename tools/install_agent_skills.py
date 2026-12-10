@@ -53,9 +53,15 @@ def main() -> int:
 
     requested = list(TARGETS) if "all" in args.target else args.target
     source = source_skill()
+    home_resolved = args.home.resolve()
     seen: set[Path] = set()
     for target in requested:
         destination = (args.home / TARGETS[target]).resolve()
+        if not destination.is_relative_to(home_resolved):
+            # A pre-planted symlink component (e.g. ~/.codex -> elsewhere)
+            # must not redirect the recursive delete/copy outside --home.
+            raise SystemExit(
+                f"error: target {target} resolves outside --home: {destination}")
         if destination in seen:
             continue
         seen.add(destination)

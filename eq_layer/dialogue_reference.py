@@ -91,11 +91,16 @@ _NEXT_STEP_OFFER_RE = re.compile(
 )
 
 
-def _has_offer(text: str) -> bool:
-    if any(
-        _contains_phrase(text, marker)
-        for marker in _ASSISTANT_OFFER_MARKERS
-    ):
+# Markers are normalised once at import; per-turn checks then reuse the
+# single normalisation of each turn instead of re-normalising the full
+# text once per marker.
+_OFFER_NEEDLES = tuple(_normalise(marker) for marker in _ASSISTANT_OFFER_MARKERS)
+_GOAL_NEEDLES = tuple(_normalise(marker) for marker in _USER_GOAL_MARKERS)
+
+
+def _has_offer(text: str, normalised: str | None = None) -> bool:
+    low = normalised if normalised is not None else _normalise(text)
+    if any(needle and f" {needle} " in f" {low} " for needle in _OFFER_NEEDLES):
         return True
     return bool(
         _ENGLISH_OFFER_ACTION_RE.search(text)
@@ -103,18 +108,18 @@ def _has_offer(text: str) -> bool:
     )
 
 
-def _looks_like_user_goal(text: str) -> bool:
+def _looks_like_user_goal(text: str, normalised: str | None = None) -> bool:
     if not text.strip():
         return False
-    return any(
-        _contains_phrase(text, marker)
-        for marker in _USER_GOAL_MARKERS
-    )
+    low = normalised if normalised is not None else _normalise(text)
+    return any(needle and f" {needle} " in f" {low} " for needle in _GOAL_NEEDLES)
 
 
 def _candidate_stack(
     messages: list[dict],
     current_user_index: int,
+    *,
+    assistant_has_offer: bool | None = None,
 ) -> tuple[GoalCandidate, ...]:
     candidates: list[GoalCandidate] = []
 
@@ -125,7 +130,12 @@ def _candidate_stack(
     )
     if assistant_index is not None:
         assistant_text = str(messages[assistant_index].get("content", ""))
-        if _has_offer(assistant_text):
+        has_offer = (
+            assistant_has_offer
+            if assistant_has_offer is not None
+            else _has_offer(assistant_text)
+        )
+        if has_offer:
             candidates.append(
                 GoalCandidate(
                     turn_index=assistant_index,
@@ -140,7 +150,7 @@ def _candidate_stack(
         if messages[index].get("role") != "user":
             continue
         text = str(messages[index].get("content", ""))
-        if _looks_like_user_goal(text):
+        if _looks_like_user_goal(text, _normalise(text)):
             candidates.append(
                 GoalCandidate(
                     turn_index=index,
@@ -240,7 +250,19 @@ def infer_dialogue_reference(messages: list[dict]) -> DialogueReferenceState:
     current = _normalise(
         str(messages[current_user_index].get("content", ""))
     )
-    stack = _candidate_stack(messages, current_user_index)
+    # Resolve the prior assistant turn and its offer once; the candidate
+    # stack and the form checks below share the result.
+    early_assistant_index = _previous_index(
+        messages, current_user_index, role="assistant"
+    )
+    early_has_offer = (
+        _has_offer(str(messages[early_assistant_index].get("content", "")))
+        if early_assistant_index is not None
+        else None
+    )
+    stack = _candidate_stack(
+        messages, current_user_index, assistant_has_offer=early_has_offer
+    )
 
     if current in _CONTINUE_FORMS:
         form = "continue"
@@ -255,11 +277,7 @@ def infer_dialogue_reference(messages: list[dict]) -> DialogueReferenceState:
             evidence=("no_supported_short_reference",),
         )
 
-    assistant_index = _previous_index(
-        messages,
-        current_user_index,
-        role="assistant",
-    )
+    assistant_index = early_assistant_index
     prior_user_index = _previous_index(
         messages,
         current_user_index,
@@ -274,7 +292,7 @@ def infer_dialogue_reference(messages: list[dict]) -> DialogueReferenceState:
         )
 
     assistant_text = str(messages[assistant_index].get("content", ""))
-    assistant_has_offer = _has_offer(assistant_text)
+    assistant_has_offer = bool(early_has_offer)
 
     if form == "execute_reference":
         if assistant_has_offer:

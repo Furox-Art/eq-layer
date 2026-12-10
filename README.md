@@ -560,6 +560,13 @@ eq_layer/
   i18n/                en/ru/tr language registry
   steer.py               policy + intent → prompt-level steering text, and the scorer
   response_experiment.py same-model baseline-vs-EQ generation engine
+  ab_eval.py           A/B blinding, ballot/key preparation and preference scoring
+  coarse_discourse.py  Reddit coarse-discourse corpus adapter (bounded download/load)
+  dbdc3.py             DBDC3 breakdown-dialogue corpus adapter (bounded download/load)
+  dialogbank_iso.py    DialogBank ISO dialogue-act corpus parser (bounded fetch)
+  json_contract.py     strict finite UTF-8 JSON for external transcripts/cases
+  model_state.py       schema validation for persisted trained-model state
+  textnorm.py          shared text-normalisation helpers
 eval/
   cases.jsonl          development cases, not final A/B evidence
   AB_PROTOCOL.md       pre-registered response-level evaluation protocol
@@ -569,7 +576,7 @@ eval/
   ab_score_multi.py    multi-rater scoring
   ab_latency_eval.py   layer-on vs layer-off latency + decision-quality A/B
   run.py
-  ...                  57 files in total under eval/ (see eval/)
+  ...                  67 files in total under eval/ (57 at the top level; see eval/)
 tools/
   install_agent_skills.py  copy the skill into agent discovery roots
   train_emobank_affect.py  train the affect regressor (pinned EmoBank release)
@@ -668,6 +675,11 @@ OIDC-only attestation. See `docs/PUBLISHING.md` for the full flow.
 Cases are the main entry point. Open one for a failure mode you can describe concretely — especially the ones where two policies seem equally right.
 
 Policy changes go through an RFC first: `.github/RFC_TEMPLATE.md`.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the case format and the gates a
+pull request must pass, [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for conduct,
+[SECURITY.md](SECURITY.md) for reporting vulnerabilities, and
+[CITATION.cff](CITATION.cff) for how to cite this project.
 
 ## Related projects
 

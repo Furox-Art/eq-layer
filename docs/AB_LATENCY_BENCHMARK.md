@@ -11,7 +11,8 @@ Machine-readable record: `eval/results/ab-latency.json`.
 
 There is no LLM in the measured path. The layer emits a control decision
 (`task_move` / `social_move` / `repair_move` / `realization`) that is injected
-into the decode path. Producing the tokens is the model's job, and it is not
+into the prompt context conditioning generation (there is no token- or
+decode-time intervention). Producing the tokens is the model's job, and it is not
 part of what this layer pays for. What is measured is:
 
 - the layer's own deterministic compute (classification + routing);

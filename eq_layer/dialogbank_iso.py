@@ -3,7 +3,6 @@ from __future__ import annotations
 import html.parser
 import re
 import urllib.parse
-import urllib.request
 import xml.etree.ElementTree as ET
 from collections import Counter
 from dataclasses import dataclass
@@ -32,13 +31,18 @@ class _LinkParser(html.parser.HTMLParser):
                 self.links.append(value)
 
 
+_MAX_TEXT_BYTES = 16 * 1024 * 1024
+
+
 def fetch_text(url: str) -> str:
-    request = urllib.request.Request(
+    from ._fetch import fetch_bytes
+
+    return fetch_bytes(
         url,
         headers={"User-Agent": "eq-layer-dialogbank-audit/0.1"},
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return response.read().decode("utf-8")
+        timeout=30,
+        maximum=_MAX_TEXT_BYTES,
+    ).decode("utf-8")
 
 
 def discover_diaml_urls() -> list[str]:
@@ -110,7 +114,7 @@ def _parse_diaml_legacy(xml_text: str, source_url: str) -> list[ISOExample]:
     EQ-Layer needs. This fallback never rewrites or fabricates labels.
     """
     words: dict[str, str] = {}
-    for match in re.finditer(r"<(?:[A-Za-z_][\w.-]*:)?w\b([^>]*)>(.*?)</(?:[A-Za-z_][\w.-]*:)?w>", xml_text, flags=re.DOTALL):
+    for match in re.finditer(r"<(?:[A-Za-z_][\w.-]*:)?w\b([^>]*)>([^<]*)</(?:[A-Za-z_][\w.-]*:)?w>", xml_text):
         attrs = _parse_attrs(match.group(1))
         wid = attrs.get("xml:id")
         if wid:
@@ -118,7 +122,7 @@ def _parse_diaml_legacy(xml_text: str, source_url: str) -> list[ISOExample]:
 
     verbal_segments: dict[str, list[str]] = {}
     for match in re.finditer(
-        r"<(?:[A-Za-z_][\w.-]*:)?spanGrp\b([^>]*)>(.*?)</(?:[A-Za-z_][\w.-]*:)?spanGrp>",
+        r"<(?:[A-Za-z_][\w.-]*:)?spanGrp\b([^>]*)>((?:(?!</?(?:[\w.-]+:)?spanGrp\b).)*?)</(?:[A-Za-z_][\w.-]*:)?spanGrp>",
         xml_text,
         flags=re.DOTALL,
     ):
@@ -140,7 +144,7 @@ def _parse_diaml_legacy(xml_text: str, source_url: str) -> list[ISOExample]:
         verbal_segments[sid] = ids
 
     functional_to_verbal: dict[str, str] = {}
-    for match in re.finditer(r"<(?:[A-Za-z_][\w.-]*:)?fs\b([^>]*)>(.*?)</(?:[A-Za-z_][\w.-]*:)?fs>", xml_text, flags=re.DOTALL):
+    for match in re.finditer(r"<(?:[A-Za-z_][\w.-]*:)?fs\b([^>]*)>((?:(?!</?(?:[\w.-]+:)?fs\b).)*?)</(?:[A-Za-z_][\w.-]*:)?fs>", xml_text, flags=re.DOTALL):
         attrs = _parse_attrs(match.group(1))
         if attrs.get("type") != "functionalSegment":
             continue

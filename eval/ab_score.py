@@ -19,6 +19,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from eq_layer.ab_eval import load_jsonl, score_blinded  # noqa: E402
+from eq_layer.json_contract import loads as strict_json_loads  # noqa: E402
 
 CIRCULAR_STRATA = {"task_repair"}
 
@@ -52,7 +53,7 @@ def main() -> int:
 
     ballot = load_jsonl(args.rated_ballot)
     with open(args.key, encoding="utf-8") as fh:
-        key = json.load(fh)
+        key = strict_json_loads(fh.read())
 
     exclude = set() if args.include_circular else circular_ids(ballot)
 

@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -29,6 +30,17 @@ def main() -> int:
 
     pairs = load_jsonl(args.pairs)
     ballot, key = prepare_blinded(pairs, seed=args.seed)
+    # Validate the key destination before writing the ballot: a bad key
+    # path must not leave a written ballot paired with a stale/absent key.
+    key_path = Path(args.key)
+    if key_path.is_dir():
+        raise SystemExit(f"key path is a directory: {args.key}")
+    try:
+        key_path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise SystemExit(f"cannot create key directory: {exc}") from exc
+    if Path(args.ballot).resolve() == Path(args.pairs).resolve():
+        raise SystemExit("ballot output must differ from the pairs input")
     write_jsonl(args.ballot, ballot)
 
     with open(args.key, "w", encoding="utf-8") as fh:

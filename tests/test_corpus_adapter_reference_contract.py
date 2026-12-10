@@ -198,22 +198,33 @@ def test_corpus_download_uses_declared_endpoint_and_request_headers(
     reader: object,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    response = Mock()
-    response.__enter__ = Mock(return_value=response)
-    response.__exit__ = Mock(return_value=None)
-    response.read.return_value = b"fixture"
+    # Downloads go through eq_layer._fetch (bounded chunked reads), which
+    # calls the stdlib urllib.request.urlopen; patch that shared seam and
+    # serve the fixture with size-honouring reads.
+    import io as _io
+    import urllib.request as _urlrequest
+
     opened = []
 
-    def fake_open(request, timeout):
+    def fake_open(request, timeout=None):
         opened.append((request.full_url, request.get_header("User-agent"), timeout))
-        return response
+        return _io.BytesIO(b"fixture")
 
-    monkeypatch.setattr(reader.urllib.request, "urlopen", fake_open)
+    monkeypatch.setattr(_urlrequest, "urlopen", fake_open)
     if reader is dialogbank_iso:
         assert reader.fetch_text("https://example.test/p") == "fixture"
+        expected_url = "https://example.test/p"
+        expected_agent = "eq-layer-dialogbank-audit/0.1"
+    elif reader is coarse_discourse:
+        assert reader.download_archive() == b"fixture"
+        expected_url = coarse_discourse.COARSE_DISCOURSE_URL
+        expected_agent = "eq-layer-coarse-discourse/0.1"
     else:
         assert reader.download_archive() == b"fixture"
-    assert opened[0][1]
+        expected_url = dbdc3.DBDC3_URL
+        expected_agent = "eq-layer-dbdc3-audit/0.1"
+    assert opened[0][0] == expected_url
+    assert opened[0][1] == expected_agent
     assert opened[0][2] > 0
 
 

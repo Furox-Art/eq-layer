@@ -8,7 +8,7 @@ Ambiguous cases are the most useful ones. "This is why I filed it" is a valid an
 
 ## Policy changes go through an RFC
 
-Copy `.github/RFC_TEMPLATE.md` into `.github/rfcs/NNN-short-title.md` and open a pull request. An RFC is expected to include cases where the proposal is the *wrong* move — a policy that cannot lose cannot be evaluated.
+Copy `.github/RFC_TEMPLATE.md` into `.github/rfcs/NNN-short-title.md` (create the `rfcs/` directory if it does not exist yet) and open a pull request. An RFC is expected to include cases where the proposal is the *wrong* move — a policy that cannot lose cannot be evaluated.
 
 ## Adding to the eval set
 
@@ -65,6 +65,17 @@ before opening a PR if you have an interpreter.
 ## Before you open a PR
 
 - `python eval/run.py` still runs (or `node tools/crosscheck.js` passes)
+- The full test gate passes with zero skips and 100% branch coverage of
+  `eq_layer` (this is what `.github/workflows/quality-100.yml` enforces):
+
+  ```bash
+  pip install -e ".[dev]"
+  python -m pytest -q tests/ --cov=eq_layer --cov-branch --cov-fail-under=100
+  ```
+
+- The typecheck ratchet passes (`.github/workflows/typecheck.yml`):
+  `python .github/scripts/mypy_ratchet.py`
+- `pre-commit run --all-files` passes (`.github/workflows/pre-commit.yml`)
 - You have not weakened a score to make a case pass
 - Policy additions include at least one case where the policy loses
 

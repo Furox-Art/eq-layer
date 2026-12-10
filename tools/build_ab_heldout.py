@@ -25,7 +25,6 @@ import random
 import re
 import sys
 import tarfile
-import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
@@ -75,13 +74,19 @@ REPAIR_RE = re.compile(
 )
 
 
+_MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
+_MAX_ROWS = 1_000_000
+
+
 def download(url: str) -> bytes:
-    request = urllib.request.Request(
+    from eq_layer._fetch import fetch_bytes
+
+    return fetch_bytes(
         url,
         headers={"User-Agent": "eq-layer-heldout-builder/0.1"},
+        timeout=180,
+        maximum=_MAX_ARCHIVE_BYTES,
     )
-    with urllib.request.urlopen(request, timeout=180) as response:
-        return response.read()
 
 
 def sha256(data: bytes) -> str:
@@ -124,11 +129,17 @@ def empathetic_candidates(archive_bytes: bytes) -> list[dict]:
             raise RuntimeError(
                 f"Expected one EmpatheticDialogues test.csv, found {[m.name for m in members]}"
             )
+        if sum(member.size for member in members) > _MAX_ARCHIVE_BYTES:
+            raise RuntimeError("EmpatheticDialogues test.csv exceeds the hard size limit")
         extracted = archive.extractfile(members[0])
         if extracted is None:
             raise RuntimeError("Could not read EmpatheticDialogues test.csv")
         text = io.TextIOWrapper(extracted, encoding="utf-8")
-        rows = list(csv.DictReader(text))
+        rows: list[dict] = []
+        for row in csv.DictReader(text):
+            rows.append(row)
+            if len(rows) > _MAX_ROWS:
+                raise RuntimeError("EmpatheticDialogues test.csv exceeds the hard row limit")
 
     grouped: dict[str, list[dict]] = defaultdict(list)
     for row in rows:

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { packageVersion } from "./version.mjs";
@@ -46,6 +46,16 @@ function parseHome(args) {
   return resolve(args[index + 1]);
 }
 
+function realPathContaining(p) {
+  let current = resolve(p);
+  const rest = [];
+  while (!existsSync(current)) {
+    rest.unshift(basename(current));
+    current = dirname(current);
+  }
+  return resolve(realpathSync(current), ...rest);
+}
+
 function install(args) {
   if (!existsSync(resolve(canonicalSkill, "SKILL.md"))) {
     die(`Canonical skill missing from npm package: ${canonicalSkill}`);
@@ -64,10 +74,15 @@ function install(args) {
     if (!requested.length) die("--target requires at least one target");
   }
 
+  const homeRoot = realPathContaining(home);
   const seen = new Set();
   for (const name of requested) {
-    if (!(name in targets)) die(`Unknown target: ${name}`);
+    if (!Object.hasOwn(targets, name)) die(`Unknown target: ${name}`);
     const destination = resolve(home, targets[name]);
+    const resolvedDestination = realPathContaining(destination);
+    if (!(resolvedDestination === homeRoot || resolvedDestination.startsWith(homeRoot + sep))) {
+      die(`Target ${name} resolves outside --home: ${resolvedDestination}`);
+    }
     if (seen.has(destination)) continue;
     seen.add(destination);
     if (existsSync(destination)) {
@@ -88,7 +103,7 @@ function findPython() {
     const result = spawnSync(
       command,
       ["-c", "import eq_layer,sys; print(sys.executable)"],
-      { encoding: "utf8" },
+      { encoding: "utf8", timeout: 10000 },
     );
     if (result.status === 0) return { command, executable: result.stdout.trim() };
   }

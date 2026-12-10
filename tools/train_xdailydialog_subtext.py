@@ -10,14 +10,16 @@ from __future__ import annotations
 
 import argparse
 import tempfile
-import urllib.request
 from pathlib import Path
 
+from eq_layer._fetch import download_file
 from eq_layer.trained_subtext import (
     XDAILYDIALOG_COMMIT,
     XDAILYDIALOG_URLS,
     TrainedSubtext,
 )
+
+_MAX_BYTES = 64 * 1024 * 1024
 
 
 def main() -> int:
@@ -30,7 +32,7 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="eq-layer-xdailydialog-") as tmp:
         train_path = Path(tmp) / "train.txt"
-        urllib.request.urlretrieve(XDAILYDIALOG_URLS["train"], train_path)
+        download_file(XDAILYDIALOG_URLS["train"], train_path, maximum=_MAX_BYTES)
         model = TrainedSubtext.from_xdailydialog(train_path)
         model.save(output)
 

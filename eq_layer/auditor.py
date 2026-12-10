@@ -108,7 +108,10 @@ class ResponseAuditor:
         issues: list[AuditIssue] = []
         stripped = response.strip()
         match_text = normalise_match(stripped)
-        question_count = sum(stripped.count(mark) for mark in ("?", "\uff1f", "\u061f"))
+        question_count = sum(
+            stripped.count(mark)
+            for mark in ("?", "\uff1f", "\u061f", "\u037e", "\u055e")
+        )
         word_count = len(stripped.split())
         repeat_similarity = _max_repeat_similarity(
             stripped,
@@ -273,7 +276,7 @@ def audit_from_generation_metadata(
         social_move=str(factored.get("social_move") or "neutral"),
         repair_move=str(factored.get("repair_move") or "none"),
         verbosity=str(realization.get("verbosity") or "normal"),
-        question_budget=realization.get("question_budget") or 0,
+        question_budget=realization.get("question_budget", 0),
         no_guess=bool(realization.get("no_guess", False)),
         stance=str(metadata.get("stance") or "unknown"),
         repair_active=bool(repair.get("active", False)),

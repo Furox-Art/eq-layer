@@ -14,7 +14,8 @@ fixed set of user requests:
 
 There is no LLM in the measured path. The EQ layer emits a control decision
 (task_move / social_move / repair_move / realization) that is injected into
-the decode path; producing the tokens is the model's job and is not part of
+the prompt context conditioning generation (no token- or decode-time
+intervention); producing the tokens is the model's job and is not part of
 what this layer pays for. What is measured here is the layer's own compute
 plus the structural quality of the decision it produces. When the optional
 learned adapters (scikit-learn) are installed, the learned path is measured;
@@ -454,9 +455,10 @@ def run_benchmark(
             "affect_adapter": "heuristic structural (no EmoBank artifact bundled)",
             "note": (
                 "No LLM call is measured. The layer emits a control decision "
-                "that is injected into the decode path; token generation is "
-                "the model's cost, not the layer's. The added latency is the "
-                "layer's own deterministic compute."
+                "that is injected into the prompt context conditioning "
+                "generation (no token- or decode-time intervention); token "
+                "generation is the model's cost, not the layer's. The added "
+                "latency is the layer's own deterministic compute."
             ),
         },
         "environment": {
