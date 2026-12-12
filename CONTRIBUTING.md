@@ -70,8 +70,11 @@ before opening a PR if you have an interpreter.
 
   ```bash
   pip install -e ".[dev]"
-  python -m pytest -q tests/ --cov=eq_layer --cov-branch --cov-fail-under=100
+  python -m pytest -q tests/ -rs --cov=eq_layer --cov-branch --cov-fail-under=100
   ```
+
+  `-rs` keeps any skip visible locally; CI additionally fails on skips via
+  its JUnit check in `quality-100.yml`.
 
 - The typecheck ratchet passes (`.github/workflows/typecheck.yml`):
   `python .github/scripts/mypy_ratchet.py`

@@ -441,7 +441,10 @@ def test_installer_symlink_escape_is_refused(tmp_path: Path) -> None:
     home.mkdir()
     outside.mkdir()
     (outside / "keep.txt").write_text("keep", encoding="utf-8")
-    (home / ".codex").symlink_to(outside, target_is_directory=True)
+    try:
+        (home / ".codex").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlink creation unavailable on this platform")
     result = subprocess.run(
         [sys.executable, str(ROOT / "tools" / "install_agent_skills.py"),
          "--home", str(home), "--target", "codex", "--force"],

@@ -154,6 +154,7 @@ The Python entry point is `eq-layer` (equivalently `python -m eq_layer.cli`):
 - `eq-layer route [--messages-json JSON] [--intent-mode auto|learned|heuristic] [--affect-model PATH] [--subtext-model PATH] [--pretty]` —
   emit the inspectable control decision for a JSON array of
   `{"role": ..., "content": ...}` messages (the form used in the quickstart above).
+  `--affect-model` and `--subtext-model` must be given together.
 - `eq-layer doctor` — report local runtime availability.
 
 The npm entry point is also named `eq-layer`:
@@ -222,7 +223,7 @@ CLI does not expose this backend; `FullEQPipeline.load` keeps using
 The default intent path is now learned rather than keyword-selected.
 `TrainedIntent` fits a balanced logistic-regression classifier over combined
 word and character TF-IDF features. The bundled corpus currently contains
-Turkish and English examples for `action_request`, `status_check`,
+Turkish, Russian, and English examples for `action_request`, `status_check`,
 `explanation`, `question`, `statement`, and `unknown`.
 
 The classifier emits a full posterior distribution, exposed as
@@ -648,19 +649,23 @@ structural, fallback, or externally verified.
 
 Two artifacts, one semantic version: PyPI `eq-layer` (the Python runtime and
 control layer) and npm `eq-layer` (the portable Agent Skill installer and CLI
-bridge). Each side keeps its version in exactly one canonical location, and the
-release workflows verify the GitHub release tag against those fields before
-uploading.
+bridge). Each side keeps its version in exactly one canonical location
+(`pyproject.toml` / `package.json`; mirrored in `plugin.json`,
+`.codex-plugin/plugin.json`, `CITATION.cff`, and `skills/eq-layer/SKILL.md` —
+keep them in sync), and the release workflows verify the GitHub release tag
+against those fields before uploading.
 
 `.github/workflows/create-release.yml` is the release entry point: a push to
 `main` that changes `.release-request` creates the GitHub release when missing
 and explicitly dispatches both publishers (`release.yml` for PyPI and
-`publish-npm.yml` for npm). A release tag on its own does not publish npm;
-GitHub suppresses the `release` event for releases created with `GITHUB_TOKEN`,
-so the explicit dispatch is required. The npm job waits until the exact version
+`publish-npm.yml` for npm). A release tag on its own does not publish npm
+(`publish-npm.yml` also triggers on `release: published`, but GitHub
+suppresses the `release` event for releases created with `GITHUB_TOKEN`, so
+the explicit dispatch is required). The npm job waits until the exact version
 is live on PyPI before publishing, so a failed PyPI release cannot leave npm
 ahead. Both publishers no-op when their registry already has the version, and
-prerelease GitHub releases are skipped by both workflows.
+prerelease GitHub releases are skipped by both workflows. After publishing,
+`sign-release.yml` attaches a signed release archive to the GitHub release.
 
 npm publishing uses trusted publishing over GitHub OIDC by default and requests
 a provenance attestation (`npm publish --access public --provenance`). The

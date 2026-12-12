@@ -75,7 +75,7 @@ def test_readme_intent_labels_are_the_real_intent_labels() -> None:
 
 
 def test_readme_bundled_corpus_labels_are_the_real_intent_labels() -> None:
-    claim = _backticked(_sentence_containing(README, "Turkish and English examples for"))
+    claim = _backticked(_sentence_containing(README, "Turkish, Russian, and English examples for"))
     assert claim == set(INTENT_LABELS)
     corpus = [
         json.loads(line)
