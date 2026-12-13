@@ -24,6 +24,18 @@ from .trained_subtext import TrainedSubtext
 _MAX_CAPTURE_BYTES = 16 * 1024 * 1024
 _MAX_RESPONSE_LINE_CHARS = 16 * 1024 * 1024
 
+# FullEQPipeline.load re-reads and unpickles both joblib artifacts on every
+# call; eval/library loops that steer many cases pay os.path + unpickle
+# cost per case. Cache one pipeline per (resolved path, size, mtime) of
+# both artifacts: rewriting an artifact changes size/mtime and misses.
+_PIPELINE_CACHE: dict[tuple[tuple[str, int, int], tuple[str, int, int]], FullEQPipeline] = {}
+
+
+def _pipeline_cache_key(path: str | Path) -> tuple[str, int, int]:
+    resolved = Path(path).expanduser().resolve()
+    stat = resolved.stat()
+    return (str(resolved), stat.st_size, stat.st_mtime_ns)
+
 
 def _read_tail(handle: BinaryIO) -> str:
     handle.seek(0, os.SEEK_END)
@@ -471,7 +483,11 @@ class FullEQPipeline:
         affect_model: str | Path,
         subtext_model: str | Path,
     ) -> "FullEQPipeline":
-        return cls(
+        key = (_pipeline_cache_key(affect_model), _pipeline_cache_key(subtext_model))
+        cached = _PIPELINE_CACHE.get(key)
+        if cached is not None:
+            return cached
+        pipeline = cls(
             tracker=ConversationTracker(
                 affect=TrainedAffect.load(affect_model),
                 subtext=TrainedSubtext.load(subtext_model),
@@ -479,6 +495,8 @@ class FullEQPipeline:
             intent=TrainedIntent.from_bundled(),
             selector=Selector(),
         )
+        _PIPELINE_CACHE[key] = pipeline
+        return pipeline
 
     def steer_messages(
         self,

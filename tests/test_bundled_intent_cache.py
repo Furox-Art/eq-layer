@@ -111,3 +111,48 @@ def test_pipeline_load_shares_one_bundled_fit(counting_fit: list[int]) -> None:
         assert pipeline.intent is not None
 
     assert len(counting_fit) == 1
+
+
+def test_pipeline_load_caches_by_artifact_stat(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from eq_layer import response_experiment as re_mod
+
+    affect = tmp_path / "affect.joblib"
+    affect.write_bytes(b"a")
+    subtext = tmp_path / "subtext.joblib"
+    subtext.write_bytes(b"b")
+    calls = {"affect": 0, "subtext": 0}
+
+    def fake_affect_load(_path: object) -> object:
+        calls["affect"] += 1
+        return object()
+
+    def fake_subtext_load(_path: object) -> object:
+        calls["subtext"] += 1
+        return object()
+
+    monkeypatch.setattr(
+        re_mod.TrainedAffect, "load", classmethod(lambda cls, p: fake_affect_load(p))
+    )
+    monkeypatch.setattr(
+        re_mod.TrainedSubtext, "load", classmethod(lambda cls, p: fake_subtext_load(p))
+    )
+    monkeypatch.setattr(
+        re_mod.TrainedIntent, "from_bundled", classmethod(lambda cls: object())
+    )
+    cache_backup = dict(re_mod._PIPELINE_CACHE)
+    re_mod._PIPELINE_CACHE.clear()
+    try:
+        first = re_mod.FullEQPipeline.load(affect, subtext)
+        second = re_mod.FullEQPipeline.load(affect, subtext)
+        assert first is second
+        assert calls == {"affect": 1, "subtext": 1}
+        future = affect.stat().st_mtime + 60
+        os.utime(affect, (future, future))
+        third = re_mod.FullEQPipeline.load(affect, subtext)
+        assert third is not first
+        assert calls == {"affect": 2, "subtext": 1}
+    finally:
+        re_mod._PIPELINE_CACHE.clear()
+        re_mod._PIPELINE_CACHE.update(cache_backup)
