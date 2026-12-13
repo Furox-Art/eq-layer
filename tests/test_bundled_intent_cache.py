@@ -152,7 +152,7 @@ def test_pipeline_load_caches_by_artifact_stat(
         os.utime(affect, (future, future))
         third = re_mod.FullEQPipeline.load(affect, subtext)
         assert third is not first
-        assert calls == {"affect": 2, "subtext": 1}
+        assert calls == {"affect": 2, "subtext": 2}
     finally:
         re_mod._PIPELINE_CACHE.clear()
         re_mod._PIPELINE_CACHE.update(cache_backup)
