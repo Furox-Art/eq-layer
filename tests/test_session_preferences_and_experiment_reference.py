@@ -74,6 +74,16 @@ def test_lightweight_route_applies_session_preferences() -> None:
     assert realization["scope_limited"] is True
     assert "brief" in result["intent"]["constraints"]
 
+    detailed = _lightweight_route(
+        [
+            _message("user", "Throughout this conversation, respond in detail."),
+            _message("user", "What is the status?"),
+        ],
+        "heuristic",
+    )
+    assert detailed["factored_action"]["realization"]["verbosity"] == "high"
+    assert "detailed" in detailed["intent"]["constraints"]
+
 
 def test_intent_mode_warns_when_ignored_on_full_route(capsys: pytest.CaptureFixture[str]) -> None:
     from eq_layer.cli import main
