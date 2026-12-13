@@ -57,6 +57,45 @@ def test_preferences_recognize_explicit_scoped_statements(
     assert getattr(state, field) == expected
 
 
+def test_lightweight_route_applies_session_preferences() -> None:
+    from eq_layer.cli import _lightweight_route
+
+    result = _lightweight_route(
+        [
+            _message("user", "From now on, keep responses concise and direct. Don't guess."),
+            _message("user", "Only answer what I ask throughout this conversation."),
+            _message("user", "What is the status?"),
+        ],
+        "heuristic",
+    )
+    realization = result["factored_action"]["realization"]
+    assert realization["verbosity"] == "low"
+    assert realization["no_guess"] is True
+    assert realization["scope_limited"] is True
+    assert "brief" in result["intent"]["constraints"]
+
+
+def test_intent_mode_warns_when_ignored_on_full_route(capsys: pytest.CaptureFixture[str]) -> None:
+    from eq_layer.cli import main
+
+    with pytest.raises(SystemExit) as excinfo:
+        main(
+            [
+                "route",
+                "--intent-mode",
+                "heuristic",
+                "--affect-model",
+                "nope-affect",
+                "--subtext-model",
+                "nope-subtext",
+                "--messages-json",
+                '[{"role": "user", "content": "hi"}]',
+            ]
+        )
+    assert excinfo.value.code == 2
+    assert "--intent-mode is ignored" in capsys.readouterr().err
+
+
 def test_preferences_do_not_persist_generic_or_empty_turns() -> None:
     result = infer_session_preferences(
         [

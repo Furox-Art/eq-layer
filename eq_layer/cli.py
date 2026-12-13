@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 from ._deps import ML_INSTALL_COMMAND, OptionalDependencyError, ml_extra_available
 from .json_contract import loads as strict_json_loads
@@ -76,6 +76,26 @@ def _lightweight_route(messages: list[dict], intent_mode: str) -> dict:
     state = HeuristicAffect().infer(messages, turn_index=len(messages))
     intent_adapter, intent_backend = _intent_adapter(intent_mode)
     intent = intent_adapter.infer(messages)
+    # Session-scoped preferences are explicit user instructions for the whole
+    # conversation; fold them into the intent constraints so realization
+    # honors them instead of silently dropping inferred state.
+    from .preferences import infer_session_preferences
+
+    prefs = infer_session_preferences(messages)
+    extra_constraints: list[str] = []
+    if prefs.verbosity == "low":
+        extra_constraints.append("brief")
+    elif prefs.verbosity == "high":
+        extra_constraints.append("detailed")
+    if prefs.directness == "high":
+        extra_constraints.append("direct")
+    if prefs.no_guess:
+        extra_constraints.append("no_guess")
+    if prefs.scope_limited:
+        extra_constraints.append("scope_limited")
+    merged_constraints = tuple(dict.fromkeys([*intent.constraints, *extra_constraints]))
+    if merged_constraints != intent.constraints:
+        intent = replace(intent, constraints=merged_constraints)
     repair = infer_repair_state(messages)
     interaction_quality = infer_interaction_quality(messages)
     reference = infer_dialogue_reference(messages)
@@ -159,6 +179,12 @@ def _route(args: argparse.Namespace) -> int:
     if bool(args.affect_model) != bool(args.subtext_model):
         raise ValueError("--affect-model and --subtext-model must be supplied together")
     if args.affect_model:
+        if args.intent_mode != "auto":
+            print(
+                "eq-layer: warning: --intent-mode is ignored on the full "
+                "learned route (--affect-model/--subtext-model)",
+                file=sys.stderr,
+            )
         result = _full_route(messages, args.affect_model, args.subtext_model)
     else:
         result = _lightweight_route(messages, args.intent_mode)
