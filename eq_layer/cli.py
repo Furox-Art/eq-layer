@@ -69,7 +69,7 @@ def _intent_adapter(mode: str):
 def _lightweight_route(messages: list[dict], intent_mode: str) -> dict:
     from .affect import HeuristicAffect
     from .dialogue_reference import infer_dialogue_reference
-    from .interaction import infer_interaction_quality, infer_repair_state
+    from .interaction import infer_repair_and_quality
     from .policies import Selector
     from .steer import Steer
 
@@ -96,8 +96,7 @@ def _lightweight_route(messages: list[dict], intent_mode: str) -> dict:
     merged_constraints = tuple(dict.fromkeys([*intent.constraints, *extra_constraints]))
     if merged_constraints != intent.constraints:
         intent = replace(intent, constraints=merged_constraints)
-    repair = infer_repair_state(messages)
-    interaction_quality = infer_interaction_quality(messages)
+    repair, interaction_quality = infer_repair_and_quality(messages)
     reference = infer_dialogue_reference(messages)
     selection = Selector().select(state, intent)
     steer = Steer.build(

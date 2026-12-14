@@ -10,8 +10,7 @@ from .dialogue_reference import (
 from .interaction import (
     InteractionQualityState,
     RepairState,
-    infer_interaction_quality,
-    infer_repair_state,
+    infer_repair_and_quality,
 )
 from .policies import AffectState
 from .trained_subtext import SubtextDecision, TrainedSubtext
@@ -94,8 +93,7 @@ class ConversationTracker:
         )
         subtext = self.subtext.infer(messages, base, annotated=annotated)
         stance = self.stance.resolve(messages, annotated=annotated)
-        repair = infer_repair_state(messages)
-        interaction_quality = infer_interaction_quality(messages)
+        repair, interaction_quality = infer_repair_and_quality(messages)
         reference = infer_dialogue_reference(messages)
         state = replace(
             base,
