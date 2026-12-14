@@ -108,20 +108,7 @@ def _last_assistant_before(messages: list[dict[str, Any]], index: int) -> int | 
 
 
 def _correction_events(messages: list[dict[str, Any]]) -> list[tuple[int, int]]:
-    events: list[tuple[int, int]] = []
-    last_assistant_index: int | None = None
-    for index, message in enumerate(messages):
-        role = message.get("role")
-        if role == "assistant":
-            last_assistant_index = index
-            continue
-        if role != "user":
-            continue
-        text = str(message.get("content", ""))
-        if not _has_correction(text):
-            continue
-        if last_assistant_index is not None:
-            events.append((index, last_assistant_index))
+    events, _clarification_count, _before, _last = _scan_interaction(messages)
     return events
 
 
@@ -132,20 +119,8 @@ def _clarification_count(messages: list[dict[str, Any]]) -> int:
     as an error by itself; it contributes to interaction cost only when the
     conversation already contains repair pressure.
     """
-
-    count = 0
-    seen_user = False
-    for message in messages:
-        role = message.get("role")
-        if role == "user":
-            seen_user = True
-            continue
-        if role != "assistant":
-            continue
-        text = str(message.get("content", ""))
-        if "?" in text and seen_user:
-            count += 1
-    return count
+    _events, clarification_count, _before, _last = _scan_interaction(messages)
+    return clarification_count
 
 
 def _scan_interaction(
@@ -321,11 +296,6 @@ def _quality_components_from_scan(
         clarification_count,
         tuple(evidence),
     )
-
-
-def _quality_components(messages: list[dict[str, Any]]) -> tuple[float, int, int, int, tuple[str, ...]]:
-    events, clarification_count, _before, _last = _scan_interaction(messages)
-    return _quality_components_from_scan(messages, events, clarification_count)
 
 
 def _interaction_quality_from_scan(
