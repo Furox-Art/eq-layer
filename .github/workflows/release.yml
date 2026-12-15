@@ -136,7 +136,7 @@ jobs:
             }
           fi
       - name: Install test dependencies
-        run: python -m pip install -e ".[dev]" "pytest-cov>=5,<8"
+        run: python -m pip install -r constraints.txt && python -m pip install --no-deps -e ".[dev]"
       - name: Run the test suite with the CI coverage and skip gates
         # The release must pass the same gate as main CI: a skipped test can
         # hide a missing dependency and still keep coverage at 100 percent.
@@ -154,8 +154,7 @@ jobs:
       - name: Build and validate Python distributions
         run: |
           python -m pip install --upgrade pip
-          python -m pip install build twine
-          python -m build
+          python -m pip install -r constraints.txt
           python -m twine check dist/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
